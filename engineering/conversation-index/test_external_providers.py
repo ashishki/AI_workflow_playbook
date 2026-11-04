@@ -108,6 +108,25 @@ class ProvidersTests(unittest.TestCase):
         self.assertEqual(len(encoder.encode_query(["four"])[0]),768)
         self.assertFalse(encoder.usage_summary()["usage_complete"])
 
+    def test_gemini_2_uses_documented_retrieval_prefixes(self):
+        encoder,calls=self.remote("gemini",model="gemini-embedding-2")
+        encoder.encode_document(["stored message"])
+        encoder.encode_query(["why?"])
+        self.assertEqual(calls[0][1]["content"]["parts"][0]["text"],
+                         "title: none | text: stored message")
+        self.assertEqual(calls[1][1]["content"]["parts"][0]["text"],
+                         "task: search result | query: why?")
+        self.assertNotIn("task_type",calls[0][1]["embedContentConfig"])
+
+    def test_scoped_search_never_sends_query_when_project_lacks_vectors(self):
+        encoder,calls=self.remote("openai")
+        semantic.embed_missing(self.db,encoder,max_messages=3)
+        before=len(calls)
+        result=cli.search(self.db,"secret project",mode="hybrid",
+                          encoder=encoder,project="other-project")
+        self.assertEqual(result["semantic_status"],"no_current_vectors")
+        self.assertEqual(len(calls),before)
+
     def test_no_key_or_payload_in_error(self):
         leak="MY_HIDDEN_TOKEN_MUST_NOT_LEAK"
         def bad(request, timeout):

@@ -145,14 +145,6 @@ def nearest(db, query: str, encoder, *, provider: str | None = None,
             until: str | None = None, limit: int = 80) -> list[tuple[int,float,int]]:
     model_key = getattr(encoder, "model_key", MODEL_KEY)
     dimensions = getattr(encoder, "dimensions", DIM)
-    # Do not send query text to remote provider if no compatible vectors exist.
-    if not db.execute("SELECT 1 FROM vectors v JOIN messages m ON m.id=v.message_id "
-                      "WHERE v.model=? AND v.text_hash=m.text_hash LIMIT 1",
-                      (model_key,)).fetchone():
-        return []
-    query_vectors=(encoder.encode_query([query]) if hasattr(encoder, "encode_query")
-                   else encoder.encode([query]))
-    vector = unpack(pack(query_vectors[0],dimensions),dimensions)
     sql = """
         SELECT m.id, v.embedding, v.chunk_start FROM vectors v
         JOIN messages m ON m.id=v.message_id
@@ -172,6 +164,14 @@ def nearest(db, query: str, encoder, *, provider: str | None = None,
     if until:
         sql += " AND m.timestamp<?"
         params.append(until)
+    # Scope-aware preflight BEFORE sending a paid/private search query.
+    # Vector data from another project does not authorize egress here.
+    sql_preflight = sql.replace("SELECT m.id, v.embedding, v.chunk_start", "SELECT 1")
+    if not db.execute(sql_preflight + " LIMIT 1",params).fetchone():
+        return []
+    query_vectors=(encoder.encode_query([query]) if hasattr(encoder, "encode_query")
+                   else encoder.encode([query]))
+    vector = unpack(pack(query_vectors[0],dimensions),dimensions)
     # Exact cosine across ALL stored chunks, not only FTS candidates.
     # Keep best chunk for each message; return bounded distinct messages.
     import heapq
