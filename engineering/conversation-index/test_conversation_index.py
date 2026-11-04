@@ -110,6 +110,22 @@ class HistoryTests(unittest.TestCase):
                          [("user","Remember the backup decision?"),
                           ("assistant","We selected local backups.")])
 
+    def test_codex_declared_subagent_is_excluded(self):
+        records=codex_records()
+        records[0]["payload"]["source"]="subagent"
+        path=self.cx/"child.jsonl"
+        jsonl(path,records)
+        self.assertEqual(history.parse(path,"codex")["messages"],[])
+
+    def test_claude_typed_text_with_image_is_not_lost(self):
+        path=self.cl/"with-image.jsonl"
+        jsonl(path,[{"type":"user","sessionId":"cl-image","uuid":"typed",
+            "message":{"content":[{"type":"text","text":"Look at this mockup"},
+                                  {"type":"image","source":{"type":"base64","data":"PRIVATE"}}]}}])
+        result=history.parse(path,"claude")
+        self.assertEqual([m["text"] for m in result["messages"]],["Look at this mockup"])
+        self.assertNotIn("PRIVATE",repr(result))
+
     def test_claude_last_answer_not_assumed_final_during_backfill(self):
         result=history.parse(self.write_claude(),"claude")
         self.assertEqual([m["text"] for m in result["messages"]],

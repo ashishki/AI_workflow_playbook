@@ -69,6 +69,8 @@ def codex(path: Path, *, finalized: bool = False) -> dict:
             session_id = str(payload.get("id") or payload.get("session_id") or session_id)
             project = str(payload.get("cwd") or "")
             src = payload.get("source")
+            if isinstance(src, str) and "subagent" in src.casefold():
+                subagent = True
             if isinstance(src, dict) and (
                 src.get("subagent") is not None or src.get("subagent_id") is not None
                 or src.get("type") in {"subagent", "subagent_thread"}
