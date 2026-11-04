@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Local conversation index. Import persisted history; never call a model API."""
+"""Local conversation index with optional explicitly authorized embedding APIs."""
 from __future__ import annotations
 
 import argparse
@@ -12,6 +12,7 @@ import sys
 
 from store import DB_DEFAULT, forget, ingest, open_db, scan, sources_from_home, status
 from semantic import LocalEmbedding, Unavailable, MODEL_KEY, embed_missing, nearest
+from providers import SPECS, RemoteEmbedding, RemoteEmbeddingError, configuration, vendor_models
 
 CACHE = Path.home() / ".cache" / "playbook" / "conversation-index-model"
 
@@ -71,7 +72,7 @@ def search(db, query: str, *, mode: str = "hybrid", provider: str | None = None,
     if mode not in {"hybrid","lexical","semantic"}:
         raise ValueError("Unknown search mode")
     fts = lexical(db,query,provider=provider,project=project,since=since,until=until,limit=100) if mode!="semantic" else []
-    semantic: list[tuple[int,float]] = []
+    semantic: list[tuple[int,float,int]] = []
     semantic_state = "not_requested" if mode=="lexical" else "unavailable"
     if mode != "lexical":
         try:
@@ -81,6 +82,8 @@ def search(db, query: str, *, mode: str = "hybrid", provider: str | None = None,
                                since=since,until=until,limit=100)
             semantic_state = "active" if semantic else "no_current_vectors"
         except (Unavailable, ImportError, OSError) as exc:
+            if getattr(encoder, "remote", False):
+                raise
             semantic_state = "unavailable_local_model"
             if mode=="semantic":
                 raise ValueError("Semantic model unavailable; install/cache it explicitly") from exc
@@ -113,8 +116,12 @@ def search(db, query: str, *, mode: str = "hybrid", provider: str | None = None,
                      "excerpt":excerpt,"excerpt_offset":max(0,offset-80),
                      "truncated":len(row["text"])>len(excerpt),
                      "score":round(ranks[mid],6),**evidence[mid]})
-    return {"query":query,"mode":mode,"semantic_status":semantic_state,
+    report={"query":query,"mode":mode,"semantic_status":semantic_state,
+            "embedding_model":getattr(encoder,"model_key",MODEL_KEY) if mode!="lexical" else None,
             "index_is_not_project_truth":True,"results":hits}
+    if getattr(encoder,"remote",False):
+        report["remote_usage"]=encoder.usage_summary()
+    return report
 
 
 def hook(db, provider: str, sources: list[tuple[str,Path]],
@@ -172,6 +179,38 @@ def backup(db, destination: Path) -> dict:
             "warning":"Backup contains private searchable conversations"}
 
 
+
+def embedding_encoder(args, *, search_only: bool = False):
+    if args.embedding_provider == "local":
+        return LocalEmbedding(CACHE,allow_download=getattr(args,"allow_download",False))
+    if not args.allow_remote:
+        raise ValueError("Remote embeddings require explicit --allow-remote")
+    if search_only:
+        requests, characters=1,4096
+    else:
+        requests=getattr(args,"max_remote_requests",0)
+        characters=getattr(args,"max_remote_characters",0)
+        if not (requests and characters):
+            raise ValueError("Remote embed requires both --max-remote-requests and --max-remote-characters")
+        if not (args.project or args.allow_all_projects):
+            raise ValueError("Remote embed requires --project or explicit --allow-all-projects")
+    return RemoteEmbedding(
+        args.embedding_provider,model=args.embedding_model,
+        dimensions=args.embedding_dimensions,allow_remote=True,
+        max_requests=requests,max_characters=characters)
+
+
+def embed_plan(db, args):
+    # No network and no API credentials needed, including for a remote vendor.
+    model,dimensions,key=configuration(args.embedding_provider,
+                                        args.embedding_model,args.embedding_dimensions)
+    from types import SimpleNamespace
+    planned=SimpleNamespace(model_key=key,dimensions=dimensions)
+    return embed_missing(db,planned,max_messages=args.max_messages,
+                         batch_size=args.batch_size,project=args.project,
+                         exclude_projects=tuple(args.exclude_project),
+                         plan_only=True)
+
 def main(argv=None) -> int:
     ap=argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--db",type=Path,default=DB_DEFAULT)
@@ -179,6 +218,13 @@ def main(argv=None) -> int:
                     help="Optional provider:/trusted/source/root; repeatable")
     ap.add_argument("--exclude-project",action="append",default=[],
                     help="Do not ingest sessions whose persisted cwd contains this text")
+
+    def provider_flags(parser):
+        parser.add_argument("--embedding-provider",choices=["local",*SPECS],default="local")
+        parser.add_argument("--embedding-model",help="Named supported model (defaults per provider)")
+        parser.add_argument("--embedding-dimensions",type=int,help="Supported embedding vector length")
+        parser.add_argument("--allow-remote",action="store_true",
+                            help="Explicitly authorize sending text to selected external provider")
     sub=ap.add_subparsers(dest="action",required=True)
     sync=sub.add_parser("sync",help="Reconcile persisted history, including archives")
     sync.add_argument("--limit",type=int,default=0)
@@ -192,8 +238,17 @@ def main(argv=None) -> int:
     q.add_argument("--since",help="ISO timestamp or YYYY-MM-DD, inclusive")
     q.add_argument("--until",help="ISO timestamp or YYYY-MM-DD, exclusive")
     q.add_argument("--limit",type=int,default=10)
+    provider_flags(q)
     em=sub.add_parser("embed",help="Fill the semantic vector index incrementally")
     em.add_argument("--max-messages",type=int,default=200)
+    em.add_argument("--batch-size",type=int,default=16)
+    em.add_argument("--project",help="Limit indexing to this project substring")
+    em.add_argument("--allow-all-projects",action="store_true",
+                    help="Explicitly authorize all indexed projects for remote embedding")
+    em.add_argument("--plan",action="store_true",help="Offline egress budget estimate; no credentials")
+    em.add_argument("--max-remote-requests",type=int,default=0)
+    em.add_argument("--max-remote-characters",type=int,default=0)
+    provider_flags(em)
     em.add_argument("--allow-download",action="store_true",
                     help="Explicitly authorize local model download on first use")
     get=sub.add_parser("get")
@@ -206,11 +261,14 @@ def main(argv=None) -> int:
     rem.add_argument("--confirm",action="store_true")
     bk=sub.add_parser("backup")
     bk.add_argument("destination",type=Path)
-    sub.add_parser("status")
+    st=sub.add_parser("status")
+    provider_flags(st)
+    sub.add_parser("providers",help="Supported remote models and dimensions; no network")
     timeline=sub.add_parser("timeline",help="Recent indexed sessions by project")
     timeline.add_argument("--project")
     timeline.add_argument("--limit",type=int,default=30)
     args=ap.parse_args(argv)
+    encoder=None
     try:
         db=open_db(args.db)
         sources=source_specs(args.source)
@@ -222,12 +280,21 @@ def main(argv=None) -> int:
             elif args.action=="hook":
                 output=hook(db,args.provider,sources,tuple(args.exclude_project))
             elif args.action=="search":
+                encoder=(embedding_encoder(args,search_only=True)
+                         if args.mode!="lexical" and args.embedding_provider!="local" else None)
                 output=search(db,args.query,mode=args.mode,provider=args.provider,
                               project=args.project,since=args.since,
-                              until=args.until,limit=args.limit)
+                              until=args.until,limit=args.limit,encoder=encoder)
             elif args.action=="embed":
-                encoder=LocalEmbedding(CACHE,allow_download=args.allow_download)
-                output=embed_missing(db,encoder,max_messages=args.max_messages)
+                if args.plan:
+                    output=embed_plan(db,args)
+                else:
+                    encoder=embedding_encoder(args)
+                    output=embed_missing(db,encoder,max_messages=args.max_messages,
+                                         batch_size=args.batch_size,project=args.project,
+                                         exclude_projects=tuple(args.exclude_project))
+                    if getattr(encoder,"remote",False):
+                        output["remote_usage"]=encoder.usage_summary()
             elif args.action=="get":
                 row=db.execute("""
                     SELECT m.role,m.text,m.timestamp,m.source,s.project FROM messages m
@@ -254,14 +321,30 @@ def main(argv=None) -> int:
                 values.append(args.limit)
                 output={"sessions":[dict(r) for r in db.execute(sql,values)],
                         "warning":"Indexed conversations, not current project state."}
+            elif args.action=="providers":
+                output={"local":{"model":"paraphrase-multilingual-MiniLM-L12-v2","dimensions":384},
+                        "remote":vendor_models(),
+                        "privacy":"Remote providers receive selected conversation text or search query only with --allow-remote"}
             else:
                 output=status(db)
+                model,dim,key=configuration(args.embedding_provider,args.embedding_model,args.embedding_dimensions)
+                known=db.execute("""SELECT count(DISTINCT v.message_id) FROM vectors v
+                    JOIN messages m ON m.id=v.message_id WHERE v.model=?
+                    AND v.text_hash=m.text_hash AND v.chunk_index=0""",(key,)).fetchone()[0]
+                output["selected_embedding"]={"provider":args.embedding_provider,
+                                               "model":model,"dimensions":dim,
+                                               "model_key":key,
+                                               "current_messages":known,
+                                               "pending_messages":output["messages"]-known}
         finally:
             db.close()
         print(json.dumps(output,ensure_ascii=False,indent=2))
         return 0
-    except (OSError,ValueError,sqlite3.Error,Unavailable) as exc:
-        print(json.dumps({"status":"blocked","reason":str(exc)},ensure_ascii=False),file=sys.stderr)
+    except (OSError,ValueError,sqlite3.Error,Unavailable,RemoteEmbeddingError) as exc:
+        error={"status":"blocked","reason":str(exc)}
+        if getattr(encoder,"remote",False):
+            error["remote_usage"]=encoder.usage_summary()
+        print(json.dumps(error,ensure_ascii=False),file=sys.stderr)
         return 2
 
 

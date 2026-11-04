@@ -1,7 +1,7 @@
 """Local multilingual embeddings and exact vector ranking, stored in ordinary SQLite.
 
 The vector table is deliberately a *derived index*. No extension, daemon,
-remote embedding API, or additional server. Large collections may require a
+additional server. Remote adapters are explicit and opt-in. Large collections may require a
 future measured ANN implementation; semantic recall is not limited by FTS.
 """
 from __future__ import annotations
@@ -35,23 +35,27 @@ class LocalEmbedding:
                 "Local multilingual model missing or unusable; explicit download is required"
             ) from exc
 
+    model_key = MODEL_KEY
+    dimensions = DIM
+    remote = False
+
     def encode(self, texts: list[str]) -> list[list[float]]:
         return [list(map(float, vector)) for vector in self.model.embed(texts, batch_size=16)]
 
 
-def pack(vec: list[float]) -> bytes:
-    if len(vec) != DIM or not all(math.isfinite(x) for x in vec):
+def pack(vec: list[float], dimensions: int = DIM) -> bytes:
+    if not 1 <= dimensions <= 3072 or len(vec) != dimensions or not all(math.isfinite(x) for x in vec):
         raise ValueError("Invalid embedding dimensions or non-finite value")
     norm = math.sqrt(sum(x*x for x in vec))
     if norm <= 0:
         raise ValueError("Zero embedding")
-    return struct.pack("<384f", *(x/norm for x in vec))
+    return struct.pack(f"<{dimensions}f", *(x/norm for x in vec))
 
 
-def unpack(blob: bytes) -> tuple[float, ...]:
-    if len(blob) != DIM * 4:
+def unpack(blob: bytes, dimensions: int = DIM) -> tuple[float, ...]:
+    if len(blob) != dimensions * 4:
         raise ValueError("Invalid persisted vector")
-    return struct.unpack("<384f", blob)
+    return struct.unpack(f"<{dimensions}f", blob)
 
 
 def chunk_spans(text: str, *, size: int = 900, overlap: int = 180) -> list[tuple[int,str]]:
@@ -66,16 +70,38 @@ def chunk_spans(text: str, *, size: int = 900, overlap: int = 180) -> list[tuple
     return spans
 
 
-def embed_missing(db, encoder, *, max_messages: int = 200, batch_size: int = 16) -> dict:
+def embed_missing(db, encoder, *, max_messages: int = 200, batch_size: int = 16,
+                  project: str | None = None, exclude_projects: tuple[str, ...] = (),
+                  plan_only: bool = False) -> dict:
     """Commit all chunks of each message atomically; safe to resume after crash."""
     if max_messages < 1 or max_messages > 20000 or not 1 <= batch_size <= 128:
         raise ValueError("Unbounded embedding request")
-    rows = db.execute("""
+    model_key = getattr(encoder, "model_key", MODEL_KEY)
+    dimensions = getattr(encoder, "dimensions", DIM)
+    sql = """
         SELECT m.id,m.text,m.text_hash FROM messages AS m
+        JOIN sessions s ON s.provider=m.provider AND s.sid=m.sid
         LEFT JOIN vectors AS v ON m.id=v.message_id AND v.chunk_index=0
-        WHERE v.message_id IS NULL OR v.model!=? OR v.text_hash!=m.text_hash
-        ORDER BY m.id LIMIT ?
-    """, (MODEL_KEY,max_messages)).fetchall()
+        WHERE (v.message_id IS NULL OR v.model!=? OR v.text_hash!=m.text_hash)
+    """
+    values: list = [model_key]
+    if project:
+        sql += " AND s.project LIKE ?"
+        values.append("%"+project+"%")
+    for excluded in exclude_projects:
+        if excluded:
+            sql += " AND s.project NOT LIKE ?"
+            values.append("%"+excluded+"%")
+    sql += " ORDER BY m.id LIMIT ?"
+    values.append(max_messages)
+    rows = db.execute(sql, values).fetchall()
+    if plan_only:
+        return {"status":"plan_only","provider_model_key":model_key,
+                "messages":len(rows),
+                "chunks":sum(len(chunk_spans(r["text"])) for r in rows),
+                "characters":sum(len(chunk) for r in rows for _,chunk in chunk_spans(r["text"])),
+                "network_requests":0,
+                "warning":"Characters are not tokens or a price estimate."}
     total = 0
     chunks_total = 0
     for row in rows:
@@ -83,7 +109,9 @@ def embed_missing(db, encoder, *, max_messages: int = 200, batch_size: int = 16)
         vectors=[]
         for start in range(0,len(spans),batch_size):
             block=spans[start:start+batch_size]
-            encoded=encoder.encode([text for _,text in block])
+            texts=[text for _,text in block]
+            encoded=(encoder.encode_document(texts) if hasattr(encoder, "encode_document")
+                     else encoder.encode(texts))
             if len(encoded)!=len(block):
                 raise ValueError("Embedding model returned mismatched count")
             vectors.extend(encoded)
@@ -95,19 +123,19 @@ def embed_missing(db, encoder, *, max_messages: int = 200, batch_size: int = 16)
                 db.execute("""
                     INSERT INTO vectors(message_id,chunk_index,chunk_start,model,text_hash,embedding)
                     VALUES(?,?,?,?,?,?)
-                """,(row["id"],idx,offset,MODEL_KEY,row["text_hash"],pack(vector)))
+                """,(row["id"],idx,offset,model_key,row["text_hash"],pack(vector,dimensions)))
         total += 1
         chunks_total += len(spans)
     return {"embedded_messages":total,"embedded_chunks":chunks_total,
-            "model":MODEL_KEY,"pending":db.execute("""
+            "model":model_key,"pending":db.execute("""
         SELECT count(*) FROM messages m LEFT JOIN vectors v
         ON m.id=v.message_id AND v.chunk_index=0
         WHERE v.message_id IS NULL OR v.model!=? OR v.text_hash!=m.text_hash
-    """,(MODEL_KEY,)).fetchone()[0]}
+    """,(model_key,)).fetchone()[0]}
 
 
 def cosine(blob: bytes, query: tuple[float,...]) -> float:
-    data = unpack(blob)
+    data = unpack(blob,len(query))
     # Stored vectors and query are already unit-normalized.
     return sum(a*b for a,b in zip(data,query))
 
@@ -115,14 +143,23 @@ def cosine(blob: bytes, query: tuple[float,...]) -> float:
 def nearest(db, query: str, encoder, *, provider: str | None = None,
             project: str | None = None, since: str | None = None,
             until: str | None = None, limit: int = 80) -> list[tuple[int,float,int]]:
-    vector = unpack(pack(encoder.encode([query])[0]))
+    model_key = getattr(encoder, "model_key", MODEL_KEY)
+    dimensions = getattr(encoder, "dimensions", DIM)
+    # Do not send query text to remote provider if no compatible vectors exist.
+    if not db.execute("SELECT 1 FROM vectors v JOIN messages m ON m.id=v.message_id "
+                      "WHERE v.model=? AND v.text_hash=m.text_hash LIMIT 1",
+                      (model_key,)).fetchone():
+        return []
+    query_vectors=(encoder.encode_query([query]) if hasattr(encoder, "encode_query")
+                   else encoder.encode([query]))
+    vector = unpack(pack(query_vectors[0],dimensions),dimensions)
     sql = """
         SELECT m.id, v.embedding, v.chunk_start FROM vectors v
         JOIN messages m ON m.id=v.message_id
         JOIN sessions s ON s.provider=m.provider AND s.sid=m.sid
         WHERE v.model=? AND v.text_hash=m.text_hash
     """
-    params: list = [MODEL_KEY]
+    params: list = [model_key]
     if provider:
         sql += " AND m.provider=?"
         params.append(provider)
