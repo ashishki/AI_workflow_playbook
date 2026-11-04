@@ -130,7 +130,7 @@ def claude(path: Path, *, finalized: bool = False) -> dict:
             # Tool results are not typed user messages.
             content = msg.get("content")
             if isinstance(content, list) and any(
-                isinstance(x, dict) and x.get("type") in {"tool_result", "image"}
+                isinstance(x, dict) and x.get("type") == "tool_result"
                 for x in content
             ):
                 continue
