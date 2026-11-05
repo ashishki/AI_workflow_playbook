@@ -41,6 +41,11 @@ def open_db(path: Path) -> sqlite3.Connection:
     existed = path.exists()
     db = sqlite3.connect(str(path), timeout=15)
     db.row_factory = sqlite3.Row
+    # Literal, case-insensitive substring matching; SQL LIKE wildcards must not
+    # broaden the set of private projects sent to a remote embedding provider.
+    db.create_function("project_contains", 2,
+                       lambda project, needle: int(needle.casefold() in project.casefold()),
+                       deterministic=True)
     if not existed and os.name != "nt":
         os.chmod(path, 0o600)
     db.execute("PRAGMA busy_timeout=15000")
@@ -153,13 +158,27 @@ def ingest(db: sqlite3.Connection, path: Path, provider: str, roots: list[Path],
            for word in exclude_projects if word):
         return {"status": "excluded_project", "path": str(path)}
     messages = result["messages"]
-    if db.execute("SELECT 1 FROM forgotten WHERE provider=? AND sid=?",
-                  (provider,sid)).fetchone():
-        return {"status": "forgotten", "path": str(path)}
     if not messages:
         return {"status": "no_eligible_messages", "path": str(path)}
     now = stamp()
-    with db:
+    db.execute("BEGIN IMMEDIATE")
+    try:
+        # Serialize with forget and other imports; do not commit a stale read.
+        if db.execute("SELECT 1 FROM forgotten WHERE provider=? AND sid=?",
+                      (provider,sid)).fetchone():
+            db.rollback()
+            return {"status": "forgotten", "path": str(path)}
+        current = path.stat()
+        if (statinfo.st_size, statinfo.st_mtime_ns) != (current.st_size, current.st_mtime_ns):
+            db.rollback()
+            return {"status": "source_changed_retry", "path": str(path)}
+        previous = db.execute("SELECT pos,role,text,timestamp,source FROM messages WHERE provider=? AND sid=? ORDER BY pos",
+                              (provider,sid)).fetchall()
+        for old, new in zip(previous, messages):
+            if (old["role"] != new["role"] or old["timestamp"] != (new["timestamp"] or "")
+                    or (old["source"] != str(path) and old["text"] != scrub(new["text"]))):
+                db.rollback()
+                return {"status": "ambiguous_snapshot", "path": str(path)}
         db.execute("""
             INSERT INTO sessions(provider,sid,project,source,first_seen,last_seen)
             VALUES(?,?,?,?,?,?)
@@ -184,6 +203,10 @@ def ingest(db: sqlite3.Connection, path: Path, provider: str, roots: list[Path],
             sid=excluded.sid,size=excluded.size,mtime_ns=excluded.mtime_ns,
             indexed_at=excluded.indexed_at
         """, (provider,str(path),sid,statinfo.st_size,statinfo.st_mtime_ns,now))
+        db.commit()
+    except BaseException:
+        db.rollback()
+        raise
     return {"status": "indexed", "provider": provider, "session_id": sid,
             "messages": len(messages), "path": str(path)}
 
@@ -217,14 +240,12 @@ def scan(db: sqlite3.Connection, sources: list[tuple[str,Path]], *,
                 processed += 1
                 try:
                     file_path = Path(directory)/name
-                    # Claude transcripts may omit an explicit final-turn marker;
-                    # only infer the idle tail after a bounded quiet period.
-                    import time
-                    quiet = (time.time_ns() - file_path.stat().st_mtime_ns) > 30 * 60 * 1_000_000_000
                     entry = ingest(db, file_path, provider, [root],
-                                   finalized=finalized or (provider=="claude" and quiet),
+                                   finalized=finalized,
                                    exclude_projects=exclude_projects)
                     state = entry["status"]
+                    if state in {"ambiguous_snapshot", "source_changed_retry"}:
+                        errors.append(f"{provider}:{name}: {state}")
                     count["indexed" if state == "indexed" else "unchanged" if state == "unchanged" else "skipped"] += 1
                 except (OSError,ValueError,sqlite3.Error) as exc:
                     count["failed"] += 1

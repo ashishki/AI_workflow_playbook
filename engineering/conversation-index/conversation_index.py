@@ -51,8 +51,8 @@ def lexical(db, query: str, *, provider: str | None,
         sql += " AND m.provider=?"
         params.append(provider)
     if project:
-        sql += " AND s.project LIKE ?"
-        params.append("%"+project+"%")
+        sql += " AND project_contains(s.project, ?)"
+        params.append(project)
     if since:
         sql += " AND m.timestamp>=?"
         params.append(since)
@@ -172,7 +172,9 @@ def backup(db, destination: Path) -> dict:
             db.backup(copy)
         finally:
             copy.close()
-        os.replace(temp,destination)
+        # Atomic create-only publication; a destination created concurrently
+        # must never be replaced.
+        os.link(temp,destination)
     finally:
         if temp.exists(): temp.unlink()
     return {"status":"backed_up","destination":str(destination),
@@ -316,7 +318,7 @@ def main(argv=None) -> int:
                     ON m.provider=s.provider AND m.sid=s.sid WHERE 1=1"""
                 values=[]
                 if args.project:
-                    sql+=" AND s.project LIKE ?"; values.append("%"+args.project+"%")
+                    sql+=" AND project_contains(s.project, ?)"; values.append(args.project)
                 sql+=" GROUP BY s.provider,s.sid ORDER BY last_message DESC LIMIT ?"
                 values.append(args.limit)
                 output={"sessions":[dict(r) for r in db.execute(sql,values)],

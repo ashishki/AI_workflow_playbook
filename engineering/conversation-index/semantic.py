@@ -86,12 +86,12 @@ def embed_missing(db, encoder, *, max_messages: int = 200, batch_size: int = 16,
     """
     values: list = [model_key]
     if project:
-        sql += " AND s.project LIKE ?"
-        values.append("%"+project+"%")
+        sql += " AND project_contains(s.project, ?)"
+        values.append(project)
     for excluded in exclude_projects:
         if excluded:
-            sql += " AND s.project NOT LIKE ?"
-            values.append("%"+excluded+"%")
+            sql += " AND NOT project_contains(s.project, ?)"
+            values.append(excluded)
     sql += " ORDER BY m.id LIMIT ?"
     values.append(max_messages)
     rows = db.execute(sql, values).fetchall()
@@ -117,13 +117,22 @@ def embed_missing(db, encoder, *, max_messages: int = 200, batch_size: int = 16,
             vectors.extend(encoded)
         if len(vectors)!=len(spans):
             raise ValueError("Incomplete embedding result")
-        with db:
+        db.execute("BEGIN IMMEDIATE")
+        try:
+            current = db.execute("SELECT text_hash FROM messages WHERE id=?", (row["id"],)).fetchone()
+            if not current or current["text_hash"] != row["text_hash"]:
+                db.rollback()
+                continue
             db.execute("DELETE FROM vectors WHERE message_id=?",(row["id"],))
             for idx,((offset,_),vector) in enumerate(zip(spans,vectors)):
                 db.execute("""
                     INSERT INTO vectors(message_id,chunk_index,chunk_start,model,text_hash,embedding)
                     VALUES(?,?,?,?,?,?)
                 """,(row["id"],idx,offset,model_key,row["text_hash"],pack(vector,dimensions)))
+            db.commit()
+        except BaseException:
+            db.rollback()
+            raise
         total += 1
         chunks_total += len(spans)
     return {"embedded_messages":total,"embedded_chunks":chunks_total,
@@ -156,8 +165,8 @@ def nearest(db, query: str, encoder, *, provider: str | None = None,
         sql += " AND m.provider=?"
         params.append(provider)
     if project:
-        sql += " AND s.project LIKE ?"
-        params.append("%"+project+"%")
+        sql += " AND project_contains(s.project, ?)"
+        params.append(project)
     if since:
         sql += " AND m.timestamp>=?"
         params.append(since)

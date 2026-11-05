@@ -10,9 +10,10 @@ past reasoning. This is historical evidence, not an authority for current
 project state or changes. Never index all sessions or install hooks without
 permission. Never copy whole transcripts into the active model context.
 
-Use the local CLI in the same directory as this skill:
+Use the local CLI beside this canonical file. Resolve its absolute path from
+the location of this file; do not assume the current working directory:
 
-    python3 /absolute/skill/path/conversation_index.py search "target" --mode hybrid --limit 8
+    python3 /path/to/engineering/conversation-index/conversation_index.py search "target" --mode hybrid --limit 8
 
 Narrow by --project, --since, --until, and --provider when possible. Return
 short excerpts with date, provider, source file, session ID and message position;

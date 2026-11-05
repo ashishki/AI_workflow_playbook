@@ -110,6 +110,16 @@ class HistoryTests(unittest.TestCase):
                          [("user","Remember the backup decision?"),
                           ("assistant","We selected local backups.")])
 
+    def test_codex_preserves_record_order_with_missing_timestamps(self):
+        path=self.cx/"without-time.jsonl"
+        jsonl(path,[{"type":"event_msg","payload":{"type":kind,"message":text,**extra}}
+                    for kind,text,extra in [("user_message","U1",{}),
+                                            ("agent_message","A1",{"phase":"final"}),
+                                            ("user_message","U2",{}),
+                                            ("agent_message","A2",{"phase":"final"})]])
+        self.assertEqual([m["text"] for m in history.parse(path,"codex")["messages"]],
+                         ["U1","A1","U2","A2"])
+
     def test_codex_declared_subagent_is_excluded(self):
         records=codex_records()
         records[0]["payload"]["source"]="subagent"
@@ -129,10 +139,56 @@ class HistoryTests(unittest.TestCase):
     def test_claude_last_answer_not_assumed_final_during_backfill(self):
         result=history.parse(self.write_claude(),"claude")
         self.assertEqual([m["text"] for m in result["messages"]],
-                         ["Why use staging?","Use a staging token.","What next?"])
+                         ["Why use staging?","What next?"])
         finalized=history.parse(self.cl/"cl-001.jsonl","claude",finalized=True)
-        self.assertEqual(finalized["messages"][-1]["text"],"Check permissions.")
+        self.assertEqual(finalized["messages"],result["messages"])
         self.assertNotIn("SECRET AGENT",repr(finalized))
+
+    def test_claude_only_explicit_final_is_accepted(self):
+        data=claude_records()
+        data[2]["message"]["stop_reason"]="end_turn"
+        path=self.cl/"complete.jsonl"
+        jsonl(path,data)
+        texts=[m["text"] for m in history.parse(path,"claude",finalized=True)["messages"]]
+        self.assertIn("Use a staging token.",texts)
+        self.assertNotIn("intermediate commentary",texts)
+        self.assertNotIn("Check permissions.",texts)
+
+    def test_ambiguous_codex_formats_preserve_prior_snapshot(self):
+        path=self.write_codex()
+        store.ingest(self.db,path,"codex",[self.cx])
+        old=[tuple(row) for row in self.db.execute("SELECT pos,role,text FROM messages ORDER BY pos")]
+        data=codex_records()
+        data.insert(1,{"type":"response_item","timestamp":"2026-10-01T00:00:01Z",
+            "payload":{"type":"message","role":"user",
+                       "internal_chat_message_metadata_passthrough":{"content_item_kinds":["user.text"]},
+                       "content":[{"type":"input_text","text":"Earlier user"}]}})
+        jsonl(path,data)
+        with self.assertRaises(ValueError):
+            store.ingest(self.db,path,"codex",[self.cx])
+        self.assertEqual(old,[tuple(row) for row in self.db.execute("SELECT pos,role,text FROM messages ORDER BY pos")])
+
+    def test_codex_mirrored_repeated_messages_are_preserved_once_each(self):
+        path=self.cx/"mirrored.jsonl"
+        data=[]
+        for text in ("same", "same"):
+            data.extend([
+                {"type":"response_item","payload":{"type":"message","role":"user",
+                    "internal_chat_message_metadata_passthrough":{"content_item_kinds":["user.text"]},
+                    "content":[{"type":"input_text","text":text}]}},
+                {"type":"event_msg","payload":{"type":"user_message","message":text}},
+            ])
+        jsonl(path,data)
+        self.assertEqual([m["text"] for m in history.parse(path,"codex")["messages"]],
+                         ["same","same"])
+
+    def test_conflicting_moved_snapshot_does_not_overwrite_history(self):
+        original=self.write_codex()
+        store.ingest(self.db,original,"codex",[self.cx])
+        moved=self.cx/"other.jsonl"
+        moved.write_text(original.read_text().replace("local backups","old backups"))
+        self.assertEqual(store.ingest(self.db,moved,"codex",[self.cx])["status"],"ambiguous_snapshot")
+        self.assertIn("local backups",self.db.execute("SELECT text FROM messages WHERE role='assistant'").fetchone()[0])
 
     def test_incomplete_line_does_not_destroy_previous_capture(self):
         path=self.write_codex(incomplete=True)
@@ -227,11 +283,40 @@ class HistoryTests(unittest.TestCase):
         store.ingest(self.db,path,"codex",[self.cx])
         out=cli.backup(self.db,self.root/"backup.sqlite")
         self.assertEqual(out["status"],"backed_up")
+        with self.assertRaises(ValueError):
+            cli.backup(self.db,self.root/"backup.sqlite")
         self.assertEqual(store.forget(self.db,"codex","cx-001"),2)
         self.assertEqual(store.status(self.db)["messages"],0)
         # A normal backfill must respect the durable forget tombstone.
         self.assertEqual(store.ingest(self.db,path,"codex",[self.cx])["status"],"forgotten")
         self.assertEqual(store.status(self.db)["messages"],0)
+
+    def test_forget_between_parse_and_write_prevents_reimport(self):
+        path=self.write_codex()
+        other=store.open_db(self.root/"private.sqlite3")
+        self.addCleanup(other.close)
+        original=store.parse
+        def parse_then_forget(*args, **kwargs):
+            parsed=original(*args,**kwargs)
+            store.forget(other,"codex","cx-001")
+            return parsed
+        with patch.object(store,"parse",side_effect=parse_then_forget):
+            result=store.ingest(self.db,path,"codex",[self.cx])
+        self.assertEqual(result["status"],"forgotten")
+        self.assertEqual(store.status(self.db)["messages"],0)
+
+    def test_vector_calculated_for_old_text_is_not_committed(self):
+        store.ingest(self.db,self.write_codex(),"codex",[self.cx])
+        other=store.open_db(self.root/"private.sqlite3")
+        self.addCleanup(other.close)
+        class EditingEncoder(MockEncoder):
+            def encode(inner_self,texts):
+                with other:
+                    other.execute("UPDATE messages SET text=?,text_hash=? WHERE text=?",
+                                  ("changed",store.sha("changed"),texts[0]))
+                return super().encode(texts)
+        semantic.embed_missing(self.db,EditingEncoder(),max_messages=1)
+        self.assertEqual(self.db.execute("SELECT count(*) FROM vectors").fetchone()[0],0)
 
     def test_semantic_retrieves_interior_of_long_final(self):
         records=codex_records()

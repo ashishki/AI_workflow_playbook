@@ -47,9 +47,12 @@ def text_parts(value: object, kinds: tuple[str, ...]) -> str:
     return "\n".join(pieces).strip()[:MAX_TEXT]
 
 
-def _add(out: list[dict], role: str, text: str, stamp: str | None) -> None:
+def _add(out: list[dict], role: str, text: str, stamp: str | None, order: int | None = None) -> None:
     if text.strip():
-        out.append({"role": role, "text": text, "timestamp": stamp or ""})
+        item = {"role": role, "text": text, "timestamp": stamp or ""}
+        if order is not None:
+            item["_order"] = order
+        out.append(item)
 
 
 def codex(path: Path, *, finalized: bool = False) -> dict:
@@ -60,7 +63,7 @@ def codex(path: Path, *, finalized: bool = False) -> dict:
     raw_users: list[dict] = []
     raw_final: list[dict] = []
     subagent = False
-    for record in records(path):
+    for order, record in enumerate(records(path)):
         kind, payload = record.get("type"), record.get("payload")
         if not isinstance(payload, dict):
             continue
@@ -81,29 +84,36 @@ def codex(path: Path, *, finalized: bool = False) -> dict:
         elif kind == "event_msg":
             subtype = payload.get("type")
             if subtype == "user_message" and isinstance(payload.get("message"), str):
-                _add(event_users, "user", payload["message"], timestamp)
+                _add(event_users, "user", payload["message"], timestamp, order)
             elif subtype == "agent_message" and payload.get("phase") in {
                 "final_answer", "final"
             }:
-                _add(event_final, "assistant", str(payload.get("message") or ""), timestamp)
+                _add(event_final, "assistant", str(payload.get("message") or ""), timestamp, order)
         elif kind == "response_item" and payload.get("type") == "message":
             role = payload.get("role")
             if role == "user":
                 meta = payload.get("internal_chat_message_metadata_passthrough")
                 if isinstance(meta, dict) and meta.get("content_item_kinds") == ["user.text"]:
-                    _add(raw_users, "user", text_parts(payload.get("content"), ("input_text",)), timestamp)
+                    _add(raw_users, "user", text_parts(payload.get("content"), ("input_text",)), timestamp, order)
             elif role == "assistant" and payload.get("phase") in {
                 "final", "final_answer"
             }:
-                _add(raw_final, "assistant", text_parts(payload.get("content"), ("output_text",)), timestamp)
-    # Prefer the display log where available, avoiding duplicated protocol events.
+                _add(raw_final, "assistant", text_parts(payload.get("content"), ("output_text",)), timestamp, order)
+    # Representations can be mixed across a file. Never discard one sequence
+    # merely because another exists: ambiguous alignment risks overwriting
+    # previously indexed positions. Fail closed until the format is understood.
     if subagent:
         return {"session_id": session_id, "project": project, "messages": []}
+    for events, raw in ((event_users, raw_users), (event_final, raw_final)):
+        if events and raw and [m["text"] for m in events] != [m["text"] for m in raw]:
+            raise ValueError("Ambiguous mixed Codex message representations")
     users = event_users or raw_users
     final = event_final or raw_final
-    # Merge by observed timestamp, stable original order within each source.
+    # Persisted order remains meaningful even when timestamps are missing/equal.
     messages = users + final
-    messages.sort(key=lambda item: item["timestamp"])
+    messages.sort(key=lambda item: item["_order"])
+    for message in messages:
+        del message["_order"]
     return {"session_id": session_id, "project": project, "messages": messages}
 
 
@@ -111,8 +121,6 @@ def claude(path: Path, *, finalized: bool = False) -> dict:
     session_id = path.stem
     project = ""
     messages: list[dict] = []
-    pending: dict | None = None
-    completed = False
     seen_users: set[str] = set()
     seen_assistants: set[str] = set()
     for rec in records(path):
@@ -141,9 +149,6 @@ def claude(path: Path, *, finalized: bool = False) -> dict:
             if key in seen_users or not text:
                 continue
             seen_users.add(key)
-            if pending is not None:
-                _add(messages, "assistant", pending["text"], pending["timestamp"])
-                pending = None
             _add(messages, "user", text, rec.get("timestamp"))
         elif role == "assistant":
             content = msg.get("content")
@@ -154,13 +159,10 @@ def claude(path: Path, *, finalized: bool = False) -> dict:
             if key in seen_assistants:
                 continue
             seen_assistants.add(key)
-            pending = {"text": text, "timestamp": rec.get("timestamp")}
-            completed = msg.get("stop_reason") == "end_turn"
-            if completed:
-                _add(messages, "assistant", pending["text"], pending["timestamp"])
-                pending = None
-    if pending and (finalized or completed):
-        _add(messages, "assistant", pending["text"], pending["timestamp"])
+            # A following user message, Stop hook, or idle time does not prove
+            # that an assistant fragment was a completed answer.
+            if msg.get("stop_reason") == "end_turn":
+                _add(messages, "assistant", text, rec.get("timestamp"))
     return {"session_id": session_id, "project": project, "messages": messages}
 
 

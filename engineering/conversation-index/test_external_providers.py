@@ -31,7 +31,8 @@ def mock_transport(calls: list):
             data = [{"index":i, "embedding":[1.0 if j == i % dims else 0.01 for j in range(dims)]}
                     for i in reversed(range(len(texts)))]
             return {"data":data,"usage":{"total_tokens":len(texts)*12}}
-        dims = body["embedContentConfig"]["output_dimensionality"]
+        assert "embedContentConfig" not in body
+        dims = body["outputDimensionality"]
         return {"embedding":{"values":[1.0]+[0.01]*(dims-1)}}
     return send
 
@@ -102,7 +103,7 @@ class ProvidersTests(unittest.TestCase):
         encoder.encode_document(["one","two"])
         encoder.encode_query(["three"])
         self.assertEqual(len(calls),3)
-        self.assertEqual([c[1]["embedContentConfig"]["task_type"] for c in calls],
+        self.assertEqual([c[1]["taskType"] for c in calls],
                          ["RETRIEVAL_DOCUMENT","RETRIEVAL_DOCUMENT","RETRIEVAL_QUERY"])
         self.assertIn("x-goog-api-key",[name.lower() for name in calls[0][2]])
         self.assertEqual(len(encoder.encode_query(["four"])[0]),768)
@@ -116,7 +117,20 @@ class ProvidersTests(unittest.TestCase):
                          "title: none | text: stored message")
         self.assertEqual(calls[1][1]["content"]["parts"][0]["text"],
                          "task: search result | query: why?")
-        self.assertNotIn("task_type",calls[0][1]["embedContentConfig"])
+        self.assertNotIn("taskType",calls[0][1])
+
+    def test_project_scope_is_literal_for_remote_egress(self):
+        encoder,calls=self.remote("openai")
+        semantic.embed_missing(self.db,encoder,project="%")
+        semantic.embed_missing(self.db,encoder,project="exampl_")
+        self.assertEqual(calls,[])
+        semantic.embed_missing(self.db,encoder,project="EXAMPLE",exclude_projects=("EXAMPLE",))
+        self.assertEqual(calls,[])
+        semantic.embed_missing(self.db,encoder,project="EXAMPLE")
+        before=len(calls)
+        self.assertGreater(before,0)
+        cli.search(self.db,"private query",mode="hybrid",encoder=encoder,project="%")
+        self.assertEqual(len(calls),before)
 
     def test_scoped_search_never_sends_query_when_project_lacks_vectors(self):
         encoder,calls=self.remote("openai")

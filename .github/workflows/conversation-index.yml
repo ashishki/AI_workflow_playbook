@@ -1,10 +1,12 @@
 name: Engineering conversation-index checks
 on:
   push:
-    branches: ["feature/engineering-conversation-index-20261104"]
+    branches: ["master", "feature/engineering-conversation-index-20261104"]
   pull_request:
     paths:
       - "engineering/conversation-index/**"
+      - ".agents/skills/playbook-conversation-index/**"
+      - ".claude/skills/playbook-conversation-index/**"
       - ".github/workflows/conversation-index.yml"
 
 permissions:

@@ -232,16 +232,15 @@ class RemoteEmbedding:
                     "task: search result | query: " if task == "query"
                     else "title: none | text: "
                 ) + text
-                config = {"output_dimensionality": self.dimensions}
+                config = {"outputDimensionality": self.dimensions}
             else:
                 prepared = text
-                config = {"output_dimensionality": self.dimensions,
-                          "task_type": "RETRIEVAL_QUERY" if task == "query"
+                config = {"outputDimensionality": self.dimensions,
+                          "taskType": "RETRIEVAL_QUERY" if task == "query"
                           else "RETRIEVAL_DOCUMENT"}
             self._charge([prepared])
             response = self._request({
-                "content": {"parts": [{"text": prepared}]},
-                "embedContentConfig": config
+                "content": {"parts": [{"text": prepared}]}, **config
             }, task=task)
             embedding = response.get("embedding")
             vectors.append(embedding.get("values") if isinstance(embedding, dict) else None)
