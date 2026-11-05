@@ -1,0 +1,35 @@
+name: Engineering conversation-index checks
+on:
+  push:
+    branches: ["master", "feature/engineering-conversation-index-20261104"]
+  pull_request:
+    paths:
+      - "engineering/conversation-index/**"
+      - ".agents/skills/playbook-conversation-index/**"
+      - ".claude/skills/playbook-conversation-index/**"
+      - ".github/workflows/conversation-index.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  offline:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: "3.12"
+      - name: Compile persisted-session readers and search code
+        run: python -m compileall -q engineering/conversation-index
+      - name: Exercise actual local SQLite/FTS and fake embeddings (no model download)
+        run: python -m unittest discover -s engineering/conversation-index -p "test_*.py" -v
+      - name: Check no whitespace errors
+        run: git diff --check HEAD^ HEAD
