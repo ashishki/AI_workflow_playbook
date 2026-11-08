@@ -173,7 +173,7 @@ def collect():
     payload['Мой проект/.gitignore'] = b'.playbook-artifacts/\n__pycache__/\n'
     payload['START.html'] = (ROOT / 'docs/native/start.html').read_text(encoding='utf-8').replace('data-kit="source"', 'data-kit="archive"').encode()
     payload['RIGHTS.txt'] = (ROOT / 'docs/LEGAL_STATUS.md').read_bytes()
-    payload['ПОМОЩЬ.md'] = (ROOT / 'docs/native/HELP_RU.md').read_bytes()
+    payload['ПОМОЩЬ.md'] = (ROOT / 'archive/2026-11-08-consolidation/docs/native/HELP_RU.md').read_bytes()
     payload['НАЧНИТЕ ЗДЕСЬ.txt'] = '''Откройте Codex, выберите папку «Мой проект» и опишите свою задачу.
 Нужно приложение ChatGPT на компьютере: войдите в аккаунт и выберите Codex.
 Для первой пробы выберите в Codex папку «Мой проект» из этого распакованного архива.
@@ -188,7 +188,7 @@ START.html — необязательная помощь с запуском и 
     # Validate every future archive member before the manifest is constructed.
     validate_payload_names((*payload, 'PACKAGE.json'))
     version = validate_version(json.loads((PACKAGE / '.codex-plugin/plugin.json').read_text(encoding='utf-8'))['version'])
-    manifest = {'product':'Playbook','version':version,'status':'private-evaluation-preview',
+    manifest = {'product':'Playbook','version':version,'status':'archived-unsupported',
                 'files':{n:hashlib.sha256(b).hexdigest() for n,b in sorted(payload.items())}}
     payload['PACKAGE.json'] = (json.dumps(manifest,ensure_ascii=False,indent=2)+'\n').encode()
     return version,payload
@@ -280,4 +280,8 @@ def build(output):
 if __name__ == '__main__':
     ap=argparse.ArgumentParser(description=__doc__)
     ap.add_argument('--output',type=Path,required=True)
-    print(json.dumps(build(ap.parse_args().output),ensure_ascii=False))
+    ap.add_argument('--archived-preview', action='store_true', help='Explicitly reproduce the retired, unsupported Product kit.')
+    args = ap.parse_args()
+    if not args.archived_preview:
+        ap.error('Product/Native is retired; use tools/playbook.py. Historical reproduction requires --archived-preview.')
+    print(json.dumps(build(args.output),ensure_ascii=False))

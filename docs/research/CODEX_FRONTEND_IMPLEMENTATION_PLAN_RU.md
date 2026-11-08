@@ -1,10 +1,5 @@
-# Текущий план — Playbook vNext
+# Retired direction
 
-Направление изменено по решению владельца: полноценная Engineering-система для
-реальной разработки и Product для полного жизненного пути небольшой рабочей
-проблемы. Два skills не являются потолком; новое приложение не обязательный исход.
+The Native/Product direction is retired. Read [current scope](../STATUS.md).
 
-Канонический план и статус: [vNext](../vnext/ARCHITECTURE_RU.md),
-[STATUS](../vnext/STATUS.md), [capabilities](../../product/CAPABILITIES.md).
-Прежний план preview.6 сохранён в `../vnext/history/PLAN.before-vnext.md`.
-Исторические результаты остаются в reports/native; этим переходом они не изменены.
+[Original decision or handoff](../../archive/2026-11-08-consolidation/docs/research/CODEX_FRONTEND_IMPLEMENTATION_PLAN_RU.md) is retained as history.

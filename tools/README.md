@@ -1,42 +1,56 @@
-# Playbook Tools
+# Playbook tools
 
-These tools are deterministic helpers for cognition, integrity, and AI cost
-telemetry. They do not require Obsidian, a vector database, or network access.
+Use the [working guide](../engineering/README.md) for the daily loop. Run source
+commands from the Playbook checkout, pointing `--root` at the target project.
+The common entrypoint requires only Python's standard library. Project tests
+and optional tools have their own prerequisites.
 
-## Initialize a Project
+## Everyday commands
 
-```bash
-python3 tools/init_playbook_project.py ../my-project \
-  --mode lean-core \
-  --project-name "My Project" \
-  --operational-pain "Agents need a reproducible verification scaffold." \
-  --current-workaround "Manual copying of playbook files." \
-  --first-proof-metric "Generated project verification exits zero." \
-  --verify-argv '["{python}", "-m", "pytest", "-q"]' \
-  --install-claude-hooks
-```
+| Command | Behavior | Output |
+|---|---|---|
+| `python3 tools/playbook.py init TARGET ...` | Calls the existing initializer; default `lean-core`; add `--dry-run --diff` to inspect | Scaffold, verifier, source pin and managed-file manifest |
+| `python3 tools/playbook.py init TARGET --retrofit` | Inspects an existing project; add `--apply` to connect | Preserved owner files, marked routing blocks and base procedures |
+| `python3 tools/playbook.py practices` | Shows task conditions and canonical procedures | Agent selects applicable practices; no commands executed |
+| `python3 tools/playbook.py practices --root TARGET --enable ID` | Plans an optional procedure load; `--apply` loads from the pinned source | Updated guide/library, hashes and transaction ID |
+| `python3 tools/playbook.py update --root TARGET` | Plans an update of owned reusable files; add `--apply` | Conflicts stop; surrounding owner instructions and project state survive |
+| `python3 tools/playbook.py rollback --root TARGET --transaction ID` | Plans restoration of recorded before/after images; add `--apply` | Recoverable reversal, refusing subsequent edits |
+| `python3 tools/playbook.py status --root TARGET` | Reads Git, connection, tasks, dependencies and check records | Next actions; `--json` emits structured metadata |
+| `python3 tools/playbook.py verify --root TARGET` | Executes TARGET's existing verifier and declared checks | Original exit code and `.playbook-artifacts/project_verification.json` |
+| `python3 tools/playbook.py handoff --root TARGET` | Prints the same factual snapshot for the next session | Markdown to stdout; `--output FILE` creates a new file exclusively |
 
-The initializer copies a proportional Lean-Core / Standard / Strict kit into a
-downstream repository. It does not overwrite existing files unless `--force` is
-passed. The initializer requires concrete `--operational-pain`,
-`--current-workaround`, and `--first-proof-metric` values; `unknown`, `TBD`,
-`TODO`, and empty values are blocked. Use `--install-claude-hooks` to safely
-merge `.claude/settings.json`, copy hook scripts, set executable permissions,
-and run a hook smoke test. A failed hook smoke test returns a non-zero exit.
-Without that flag hooks are available but not claimed as active enforcement.
-Project verification must be declared with one or more structured
-`--verify-argv` JSON arrays; shell strings are not parsed into executable checks.
-Use `--external-skill NAME` to create a trust-record stub before any third-party
-skill is installed or enabled.
+Use the [initialization example](../engineering/README.md#start-a-project) with
+real project requirements. `init --help` forwards all existing initializer options.
+New scaffolds require real problem/metric/checks. Retrofit reads the project's
+existing conventions; it never creates a substitute task queue or contract.
+Missing checks remain unconfigured. Detected commands are suggestions only.
+The managed entrypoint rejects `--force`. Preview/apply return structured JSON;
+`--diff` includes unified diffs, otherwise review entries contain content hashes.
+See [connection and rollback](../engineering/README.md#update-and-rollback).
 
-Planning Depth can be declared with `--planning-depth oneshot|compact_design|designed_slices`.
-Use `--planning-depth recommend` with risk/profile flags such as
-`--risk-level high`, `--user-visible-feature`, `--api-change`, or
-`--persistence-change` to apply deterministic recommendation rules. Retrofit
-use can add `--retrofit` to record `.playbook/repository_inventory.json` and
-`docs/playbook_retrofit_plan.md` without rewriting application code.
+`status` and `handoff` report verification as `NOT_RUN` or
+`RECORDED_UNVALIDATED`. They check recorded artifact hashes, report failures and
+flag a different HEAD. A matching commit/hash does not establish current
+working-tree correctness or release readiness. Task completion is read from
+existing records, not independently accepted. Update that state before handing off.
+A missing verifier fails explicitly; it never falls back to a success stub.
 
-## Plan Feature Design
+The underlying `init_playbook_project.py` retains its old default and options
+for existing automation. Use the managed front door for new connections and
+updates; raw initializer output has no update-ownership manifest. Its settings
+are compatibility controls, not editions.
+`--install-claude-hooks` explicitly merges hooks and runs their smoke check;
+without it, hooks are not claimed as active enforcement. `--external-skill NAME`
+creates a trust-record stub, not approval or installation.
+
+## Design and review
+
+For changes that need a design, declare `--planning-depth` during initialization
+or use the existing Feature Workflow in the target project. `oneshot`,
+`compact_design` and `designed_slices` express task depth. The project's contract
+decides when a design or independent review is required.
+
+### Plan a feature
 
 ```bash
 python3 tools/feature_workflow.py --root . plan --task T14
@@ -58,7 +72,7 @@ Feature Design uses paired artifacts: `docs/design/F01.md` for human design and
 and slice registry. Approval is hash-bound and interactive; the tools never
 self-approve a design.
 
-## Render Slice Context
+### Work through a slice
 
 ```bash
 python3 tools/feature_workflow.py --root . next --feature-id F01
@@ -77,7 +91,12 @@ Use `--execution-profile audited_rounds` only for a long slice that needs
 bounded Manage -> Execute -> Audit rounds. The default remains `direct_codex`;
 the protocol is in `docs/audited_execution_protocol.md`.
 
-## Check Maintainability Signals
+## Specialized tools
+
+Use only the mechanisms relevant to the task. Commands in this section operate
+on the selected working directory; supply paths for the target project.
+
+### Maintainability signals
 
 ```bash
 python3 tools/check_maintainability.py --root . --task T01
@@ -87,7 +106,7 @@ This reports measurable advisory/stop-ship signals such as changed file count,
 change-budget overflow, forbidden-file drift, and approved-slice scope drift. It
 does not emit an aggregate maintainability score.
 
-## Build a Manifest
+### Build a Manifest
 
 ```bash
 python3 tools/cognition_index.py --root . --output generated/cognition/index.json
@@ -95,7 +114,7 @@ python3 tools/cognition_index.py --root . --output generated/cognition/index.jso
 
 The manifest scans canonical markdown-oriented project surfaces, classifies artifact kinds, extracts headings and links, and records content hashes.
 
-## Build a Context Packet
+### Build a Context Packet
 
 ```bash
 python3 tools/context_packet_builder.py \
@@ -107,7 +126,7 @@ python3 tools/context_packet_builder.py \
 
 Packets are generated markdown. They cite canonical source files and should stay bounded to the role and scope.
 
-## Check Reference Integrity
+### Check Reference Integrity
 
 ```bash
 python3 tools/integrity_check.py --root .
@@ -119,7 +138,7 @@ paths, and generated context packet citations. Use `--strict-generated` when a
 project intentionally commits generated packets and wants missing packet
 references to fail CI.
 
-## Roll Up AI Cost Telemetry
+### Roll Up AI Cost Telemetry
 
 ```bash
 python3 tools/cost_rollup.py \
@@ -133,7 +152,7 @@ The rollup reads provider-agnostic JSONL entries matching
 model, and agent role. Use `--max-total-cost`, `--max-run-cost`, and
 `--require-file` when `docs/COST_BUDGET.md` declares enforceable thresholds.
 
-## Check External Skill Security
+### Check External Skill Security
 
 ```bash
 python3 tools/skill_security_gate.py \
@@ -148,7 +167,7 @@ The gate discovers skills under `.codex/skills`, `.claude/skills`, and
 runs `skillspector scan` when skills are present. Repositories with no external
 skills pass without requiring SkillSpector.
 
-## Render Codex Exec Subagent Prompts
+### Render Codex Exec Subagent Prompts
 
 ```bash
 python3 tools/render_codex_exec_prompt.py \
@@ -165,3 +184,21 @@ reports, and copied role prompts. Use it when a main agent dispatches isolated
 `codex exec` children for deep review, Test Critic, privacy review, scoped
 fixes, or documentation sync. Review roles are read-only; write roles remain
 task-scoped and never commit, push, or grant human approval.
+
+### RAG evaluation
+
+Use the [minimal fixture](../examples/rag_eval/minimal/README.md) to validate,
+score and compare observations. The implementations are `rag_eval_validate.py`,
+`rag_eval_score.py` and `rag_eval_compare.py`; `init --with-rag-eval` copies the
+portable tools into a project that needs them. Synthetic fixtures exercise the
+mechanism, not production answer quality.
+
+## Repository maintenance
+
+`python3 tools/check_repository.py --root .` checks active links, workflow wiring,
+ownership, archive provenance and preserved source contracts. Add `--inventory`
+for file ownership. `tools/vnext_check.py` remains a compatible alias;
+`--archive` explicitly checks the retired lifecycle/package contracts.
+
+The broader [repository checks](../engineering/SETUP.md) use
+`tools/verify_playbook.py`, not the target project's `verify_project.py`.

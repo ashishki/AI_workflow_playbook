@@ -1,0 +1,230 @@
+{
+  "schema": "playbook.archive.v1",
+  "source_commit": "aac3117ad65b3425e7b3cd39ab70641b9b360703",
+  "date": "2026-11-08",
+  "policy": "Original bytes; relative links refer to source paths at source_commit. See README.md for current navigation.",
+  "files": [
+    {
+      "source": ".github/workflows/native-checks.yml",
+      "snapshot": "archive/2026-11-08-consolidation/.github/workflows/native-checks.yml",
+      "sha256": "810660a6191cac530a35fe4007964a51f7f0c973fe4550e24b6a8068b4b5f09c"
+    },
+    {
+      "source": ".github/workflows/vnext-checks.yml",
+      "snapshot": "archive/2026-11-08-consolidation/.github/workflows/vnext-checks.yml",
+      "sha256": "f0b1fa6a64b7af89b210da4a3feb75240e384b5575f948f048abf651db712fa0"
+    },
+    {
+      "source": "AGENTS.md",
+      "snapshot": "archive/2026-11-08-consolidation/AGENTS.md",
+      "sha256": "5be7707d004f3263361471296af465118d7cf6a726d15aa940e56531523d91f7"
+    },
+    {
+      "source": "README.md",
+      "snapshot": "archive/2026-11-08-consolidation/README.before.md",
+      "sha256": "5f2761a4c23bf7f60056b7b91a3ceba5522e7f7e805d5eec8c04d67b5ca0b995"
+    },
+    {
+      "source": "distribution/desktop/README.md",
+      "snapshot": "archive/2026-11-08-consolidation/distribution/desktop/README.md",
+      "sha256": "350481b35f50f8de9b42a0ffc0daae0f8ce63b8e928d23c3fd1c45575a061ff4"
+    },
+    {
+      "source": "distribution/native/README.md",
+      "snapshot": "archive/2026-11-08-consolidation/distribution/native/README.md",
+      "sha256": "6c06caaf0216084e6b8c90c9f934b860de155fa5d16b81ddd5f75e6db6a9bc3d"
+    },
+    {
+      "source": "docs/CODEX_PROMPT.md",
+      "snapshot": "archive/2026-11-08-consolidation/docs/CODEX_PROMPT.md",
+      "sha256": "4552637e473a9a423fad565c69f4639e7c9f31d876232366d4805a1f689d673c"
+    },
+    {
+      "source": "docs/PROJECT_PLAN.md",
+      "snapshot": "archive/2026-11-08-consolidation/docs/PROJECT_PLAN.md",
+      "sha256": "b49ecf1a42b5ab5e8eb3c7531fa9495c2569d143a5d0c8f0e8cf7162c4c99339"
+    },
+    {
+      "source": "docs/README.md",
+      "snapshot": "archive/2026-11-08-consolidation/docs/README.md",
+      "sha256": "95ac77659ac6d713984603879145ffdc33c4834e5b48e0c87207aa858b56173d"
+    },
+    {
+      "source": "docs/delivery/CLOUDFLARE_PREVIEW_RU.md",
+      "snapshot": "archive/2026-11-08-consolidation/docs/delivery/CLOUDFLARE_PREVIEW_RU.md",
+      "sha256": "bab102498e201f7301755c321f2b65605ff202c49e8a2ebc4b9cf3b2325226a5"
+    },
+    {
+      "source": "docs/delivery/DESKTOP_SETUP_PREVIEW_RU.md",
+      "snapshot": "archive/2026-11-08-consolidation/docs/delivery/DESKTOP_SETUP_PREVIEW_RU.md",
+      "sha256": "15600b9a390367839a5eb908cc307351aaf6de5ff6b23a6c465966dad9d618b2"
+    },
+    {
+      "source": "docs/delivery/NEXT_SESSION_PROMPT_RU.md",
+      "snapshot": "archive/2026-11-08-consolidation/docs/delivery/NEXT_SESSION_PROMPT_RU.md",
+      "sha256": "ac0be2e852fa6f2874f629f31530c3bacc9f0d8567998a6b4ce2c9072aae620d"
+    },
+    {
+      "source": "docs/delivery/PLAN_RU.md",
+      "snapshot": "archive/2026-11-08-consolidation/docs/delivery/PLAN_RU.md",
+      "sha256": "ec4421c1707fa1b26399ffb4cf273a939de57d0b93b2c1eac0cd5b9dc5ab1ec1"
+    },
+    {
+      "source": "docs/delivery/REVIEW_REQUEST.md",
+      "snapshot": "archive/2026-11-08-consolidation/docs/delivery/REVIEW_REQUEST.md",
+      "sha256": "fd07009710fdd6f6a4f9f39e2acbf4d780930c80b09f91b7c9b80d67544105ab"
+    },
+    {
+      "source": "docs/delivery/VPS_ACCEPTANCE_RU.md",
+      "snapshot": "archive/2026-11-08-consolidation/docs/delivery/VPS_ACCEPTANCE_RU.md",
+      "sha256": "2cd5a2c9382a04685bc676e8ed321af0b8918b5a5ad4fc4745ea4f1800f883dc"
+    },
+    {
+      "source": "docs/governed/README.md",
+      "snapshot": "archive/2026-11-08-consolidation/docs/governed/README.md",
+      "sha256": "e734ec8326fb8b5f17790a3029188aa8dd1d25d7bf86a6c023387826afc81e0b"
+    },
+    {
+      "source": "docs/native/DEVELOPMENT_RU.md",
+      "snapshot": "archive/2026-11-08-consolidation/docs/native/DEVELOPMENT_RU.md",
+      "sha256": "c0867cc59ad3936c7e316155677964bc4217a641b854a6688473550db97b8335"
+    },
+    {
+      "source": "docs/native/HELP_RU.md",
+      "snapshot": "archive/2026-11-08-consolidation/docs/native/HELP_RU.md",
+      "sha256": "c3e1ae439294c612c97e3269c2c93a8a5a1d87a0761739e8792d45394221f1fa"
+    },
+    {
+      "source": "docs/native/PILOT_RU.md",
+      "snapshot": "archive/2026-11-08-consolidation/docs/native/PILOT_RU.md",
+      "sha256": "8ff483f7ed6b715f99c8a4c763115566cf441965db206111a317f832beb8661b"
+    },
+    {
+      "source": "docs/native/PLATFORMS_RU.md",
+      "snapshot": "archive/2026-11-08-consolidation/docs/native/PLATFORMS_RU.md",
+      "sha256": "073c858cb193e9b7377bb549e934cfa2fc1db4f74e37e6c47641a11a02033bf0"
+    },
+    {
+      "source": "docs/native/QUICKSTART_RU.md",
+      "snapshot": "archive/2026-11-08-consolidation/docs/native/QUICKSTART_RU.md",
+      "sha256": "6c67e9942507c8806c58aa4d156cf153a063ae8f43bacd057a7b0743df9151e3"
+    },
+    {
+      "source": "docs/usage_guide.md",
+      "snapshot": "archive/2026-11-08-consolidation/docs/usage_guide.md",
+      "sha256": "6439e926904aec07990787b8196592257172875365634b2ff83dd91e53247193"
+    },
+    {
+      "source": "docs/vnext/ARCHITECTURE_RU.md",
+      "snapshot": "archive/2026-11-08-consolidation/docs/vnext/ARCHITECTURE_RU.md",
+      "sha256": "9e86ac769d6dac69d71a19785fdfa6fe5bba7b59555dfc722d878d265572338a"
+    },
+    {
+      "source": "docs/vnext/CONFLICTS_RU.md",
+      "snapshot": "archive/2026-11-08-consolidation/docs/vnext/CONFLICTS_RU.md",
+      "sha256": "f51d68e4bf0f47ce4794f44868a5e48b0db52d80da01317875edcb34837a67bc"
+    },
+    {
+      "source": "docs/vnext/STATUS.md",
+      "snapshot": "archive/2026-11-08-consolidation/docs/vnext/STATUS.md",
+      "sha256": "10301327bf7435e4f3ef7a6d24a71801167960f9ec5ccd30700d4998f4de5463"
+    },
+    {
+      "source": "engineering/README.md",
+      "snapshot": "archive/2026-11-08-consolidation/engineering/README.md",
+      "sha256": "76a7ea43048ff807a62995a010a0b8e705b2a52f1ab7022b93aea2f39b02f19a"
+    },
+    {
+      "source": "engineering/SETUP_RU.md",
+      "snapshot": "archive/2026-11-08-consolidation/engineering/SETUP_RU.md",
+      "sha256": "185058a3c15457b5dafb0906bb4baec33723f769c8905f8de95cefddfe2b626b"
+    },
+    {
+      "source": "engineering/USAGE_RU.md",
+      "snapshot": "archive/2026-11-08-consolidation/engineering/USAGE_RU.md",
+      "sha256": "a97f477948b2334a3ed02496e9cbecfa0fa430d6cc48813287245fb5243d776f"
+    },
+    {
+      "source": "engineering/experiments/README.md",
+      "snapshot": "archive/2026-11-08-consolidation/engineering/experiments/README.md",
+      "sha256": "59dd84d901d3cdfc8e1a76f6437687035e336f9b16163e94a83fd5fc4dbfa9c0"
+    },
+    {
+      "source": "plugins/playbook-native/README.md",
+      "snapshot": "archive/2026-11-08-consolidation/plugins/playbook-native/README.md",
+      "sha256": "37def3d94620a2b9acd0f0f9c8449905b4dc85efccfd72d54a61a37734ee3c1f"
+    },
+    {
+      "source": "product/CAPABILITIES.md",
+      "snapshot": "archive/2026-11-08-consolidation/product/CAPABILITIES.md",
+      "sha256": "3a6601be98404077873533dc7a27368ab34155b9f3f173bbc29055073c229362"
+    },
+    {
+      "source": "product/OWNERSHIP_RU.md",
+      "snapshot": "archive/2026-11-08-consolidation/product/OWNERSHIP_RU.md",
+      "sha256": "61116997cbbe9f86e0b8dac90c645c2d3a2ddc3cc8c320ef5002ad2c5e06ac54"
+    },
+    {
+      "source": "product/README.md",
+      "snapshot": "archive/2026-11-08-consolidation/product/README.md",
+      "sha256": "a91c1e94cfb5714896004c7b2b004b77427cbd41df8ac86ba84898006b68b8a5"
+    },
+    {
+      "source": "product/pilots/README.md",
+      "snapshot": "archive/2026-11-08-consolidation/product/pilots/README.md",
+      "sha256": "1f4f180dc0357147e544562307d9aee6ad9d514c3c4ca9c5f5949e4c58d9ec67"
+    },
+    {
+      "source": "product/pilots/english-teacher.md",
+      "snapshot": "archive/2026-11-08-consolidation/product/pilots/english-teacher.md",
+      "sha256": "17ecd7b02ccba0c288aee63f7e32e75c699d4e8e25a56304a47697a1c871d593"
+    },
+    {
+      "source": "shared/README.md",
+      "snapshot": "archive/2026-11-08-consolidation/shared/README.md",
+      "sha256": "0be0c935826c77e6790a503fecc2385d0332e220f407885ee429d498356d46fa"
+    },
+    {
+      "source": "engineering/addons/README_RU.md",
+      "snapshot": "archive/2026-11-08-consolidation/engineering/addons/README_RU.md",
+      "sha256": "cb0507357253b55915e5f82c8bbba85e67ced12d94d9f03e07e4b9573e2a9a05"
+    },
+    {
+      "source": "docs/research/CODEX_FRONTEND_IMPLEMENTATION_PLAN_RU.md",
+      "snapshot": "archive/2026-11-08-consolidation/docs/research/CODEX_FRONTEND_IMPLEMENTATION_PLAN_RU.md",
+      "sha256": "e840c8d1d3cf4c945d896baa0f33a2abee2e08bb4faf623b56cb5fb15ac9b6f5"
+    },
+    {
+      "source": "docs/research/CODEX_FRONTEND_SKILLS_MCP_ADOPTION_RU.md",
+      "snapshot": "archive/2026-11-08-consolidation/docs/research/CODEX_FRONTEND_SKILLS_MCP_ADOPTION_RU.md",
+      "sha256": "89a76894db08ce9c048837154ac25fbae130f9ad9298d1339b5f5a999151a3dd"
+    },
+    {
+      "source": "docs/handoffs/CODEX_FRONTEND_SKILLS_MCP_HANDOFF.md",
+      "snapshot": "archive/2026-11-08-consolidation/docs/handoffs/CODEX_FRONTEND_SKILLS_MCP_HANDOFF.md",
+      "sha256": "17996a04907f514a2e404b0eaf307f11c84f1e1e3b221dc9412fd28a3b4a3fc0"
+    },
+    {
+      "source": "docs/adoption_modes.md",
+      "snapshot": "archive/2026-11-08-consolidation/docs/adoption_modes.md",
+      "sha256": "8f45003a812f1ece412aee9fe8779df9040c307400c9e736d49ea4bc9eab5d50"
+    },
+    {
+      "source": "docs/codex_role_execution_harness.md",
+      "snapshot": "archive/2026-11-08-consolidation/docs/codex_role_execution_harness.md",
+      "sha256": "e536ec76a41d8bb7e489fbdd2bb82294fe3f57f7423cd57234068b11ef7388ab"
+    },
+    {
+      "source": "engineering/addons/ACCEPTANCE_RU.md",
+      "snapshot": "archive/2026-11-08-consolidation/engineering/addons/ACCEPTANCE_RU.md",
+      "sha256": "f94501f17acf150c3e83bf7e44769464f7fef6e33d87d351a35a4fa986d2dc01"
+    },
+    {
+      "source": "engineering/addons/VPS_PROMPT_RU.md",
+      "snapshot": "archive/2026-11-08-consolidation/engineering/addons/VPS_PROMPT_RU.md",
+      "sha256": "79f1f7e7b39f64c3ce4706e2f914f3e622582013ac73b7afe0428d75aa92a795"
+    }
+  ],
+  "manual_contract_body_sha256": "b86833e8df2581dd2b2c9902d7c2c43b176184857a629aa8efe2209f17c0d249",
+  "manual_change": "Only the edition-selection preamble changed; everything from Philosophy onward is preserved."
+}

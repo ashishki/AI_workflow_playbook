@@ -28,15 +28,16 @@ class BundleTests(unittest.TestCase):
         self.assertEqual(set(b.check()['source_sha256']), set(b.SKILLS))
         self.assertEqual(b.check()['live_hosts'], 'NOT_RUN')
 
-    def test_host_bodies_match_and_both_are_explicit_only(self):
+    def test_host_bodies_match_and_both_allow_task_conditioned_selection(self):
         for name in b.SKILLS:
             codex = b.payload('codex', [name])
             claude = b.payload('claude', [name])
             c = codex[f'.agents/skills/{name}/SKILL.md']
             a = claude[f'.claude/skills/{name}/SKILL.md']
-            self.assertEqual(c, a.replace(b'disable-model-invocation: true\n', b''))
+            self.assertEqual(c, a)
+            self.assertNotIn(b'disable-model-invocation: true', a)
             self.assertEqual(c, b.source_bytes(name))
-            self.assertIn(b'allow_implicit_invocation: false', codex[f'.agents/skills/{name}/agents/openai.yaml'])
+            self.assertIn(b'allow_implicit_invocation: true', codex[f'.agents/skills/{name}/agents/openai.yaml'])
             self.assertNotIn(f'.claude/skills/{name}/agents/openai.yaml', claude)
 
     @unittest.skipUnless(shutil.which('git'), 'git is required to verify checkout attributes')

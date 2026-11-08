@@ -93,15 +93,12 @@ def payload(host: str, names=None, source: Path = SOURCE) -> dict[str, bytes]:
     for name in selection(names):
         data = source_bytes(name, source)
         prefix = HOSTS[host] + '/' + name + '/'
-        if host == 'claude':
-            data_for_host = data.replace(b'\n---\n', b'\ndisable-model-invocation: true\n---\n', 1)
-        else:
-            data_for_host = data
-            files[prefix + 'agents/openai.yaml'] = b'policy:\n  allow_implicit_invocation: false\n'
-        files[prefix + 'SKILL.md'] = data_for_host
+        if host == 'codex':
+            files[prefix + 'agents/openai.yaml'] = b'policy:\n  allow_implicit_invocation: true\n'
+        files[prefix + 'SKILL.md'] = data
         files[prefix + 'PLAYBOOK_ADDON.json'] = encoded({
             'schema': 'playbook.engineering-addon.v1', 'host': host, 'skill': name,
-            'source_sha256': sha(data), 'invocation': 'explicit_only',
+            'source_sha256': sha(data), 'invocation': 'task_conditioned',
             'runtime_dependencies': 'not_installed', 'live_compatibility': 'not_tested_by_packager'})
     return files
 

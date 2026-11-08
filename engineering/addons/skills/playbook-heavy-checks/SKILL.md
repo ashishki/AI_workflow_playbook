@@ -1,6 +1,6 @@
 ---
 name: playbook-heavy-checks
-description: Limit competing heavy test/build commands with an existing heavy CLI on an authorized Linux or macOS machine. Use explicitly for measured resource contention, not every shell command or Windows by assumption.
+description: Limit competing heavy test/build commands when measured resource contention affects an authorized Linux or macOS host with an existing heavy CLI. Skip ordinary fast commands and unverified host setups.
 ---
 
 # Queue heavy work, not all work

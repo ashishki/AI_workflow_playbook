@@ -187,4 +187,8 @@ def build(output: Path) -> dict:
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--output', type=Path, required=True)
-    print(json.dumps(build(parser.parse_args().output), ensure_ascii=False))
+    parser.add_argument('--archived-preview', action='store_true', help='Explicitly reproduce the retired, unsupported Desktop kit.')
+    args = parser.parse_args()
+    if not args.archived_preview:
+        parser.error('Desktop is retired; use tools/playbook.py. Historical reproduction requires --archived-preview.')
+    print(json.dumps(build(args.output), ensure_ascii=False))

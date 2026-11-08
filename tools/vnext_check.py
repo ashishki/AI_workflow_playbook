@@ -18,9 +18,11 @@ STAGES = ('discover', 'decide', 'design', 'build', 'verify', 'introduce', 'obser
           'change', 'diagnose', 'recover', 'transfer', 'grow', 'retire')
 ZONES = {'engineering', 'engineering_experiments', 'product', 'shared', 'author_eval', 'archive'}
 SKILL = 'plugins/playbook-native/skills/playbook'
+# Navigation locks updated for the owner-requested 2026-11-08 consolidation.
+# See archive/2026-11-08-consolidation/manifest.json; manual body is unchanged.
 LOCKS = {
-    'PLAYBOOK.md': '3bdf380c2e9d66193fac1b49caa00e273b23842d',
-    'docs/governed/README.md': '49790edf73b5dbe21ba06db65b00a43be57c2547',
+    'PLAYBOOK.md': 'f6fa5c13717d77e3789aad4367117f388ed14bc1',
+    'docs/governed/README.md': '5c20f50b26ce23c982ec4a6863f9939c107686dd',
     'tools/run_codex_role.py': 'b4989e4f478360b1ad7af5b956e1d57351317f39',
     'tools/codex_role_run_lib.py': 'fb59c0a08d8817220d6c48d52fd7696c60a0d7b8',
     'plugins/playbook-native/skills/playbook-frontend/SKILL.md': 'f72de173b1d427ae703e707e0511af410215b360',
@@ -127,7 +129,11 @@ def check(root: Path) -> tuple[list[str], list[dict]]:
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('--root', type=Path, default=Path('.')); p.add_argument('--inventory', action='store_true')
+    p.add_argument('--archive', action='store_true', help='Check retired lifecycle/package compatibility explicitly.')
     args = p.parse_args(argv)
+    if not args.archive:
+        from check_repository import main as current_main
+        return current_main(['--root', str(args.root)] + (['--inventory'] if args.inventory else []))
     try:
         errors, inventory = check(args.root.resolve())
         out = {'status': 'fail' if errors else 'contracts_valid', 'errors':errors,

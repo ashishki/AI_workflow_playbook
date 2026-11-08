@@ -1,44 +1,19 @@
-# Эксперименты отдельно от рабочей версии
+# Method experiments
 
-Используйте `experiment/<question>` или отдельный worktree, disposable fixtures
-и существующий [Harness Lab](../../companion/ai_workflow_harness_lab/README.md).
-Не экспериментируйте с чужими реальными данными и действующими downstream без
-отдельного разрешения. Эксперимент не запускается рекурсивно из участника опыта.
+Use a separate branch/worktree, disposable fixtures and the existing
+[Harness Lab](../../companion/ai_workflow_harness_lab/README.md). Keep experiments
+out of active downstream projects until their owner chooses to adopt a result.
 
-До запуска зафиксируйте вопрос, сравниваемые версии, исходные задачи, scorer,
-ограничения, бюджет и признаки неуспеха. Fake CLI проверяет механизм и сравнимость,
-а не модель. Не переписывайте неудачные traces, fingerprints или frozen manifests.
-Сначала сравнимость и среда; затем разрешённые платные вызовы.
+Before a run, record the question, baseline, changed factor, fixtures, scorer,
+versions, permissions and budget. A fake CLI tests the mechanism; a live model
+run tests behavior under its recorded conditions. Preserve failed runs and
+frozen evidence. Unknown cost remains unknown.
 
-## Наблюдённый результат Controlled Delegation
+The [delegation reports](../../reports/delegation/README.md) did not establish
+added benefit on their tested tasks. One implementation agent remains the default;
+independent review follows the project's contract. More agents are not an
+acceptance criterion.
 
-[Что сделали и зачем](../../docs/CONTROLLED_DELEGATION_RU.md) и
-[архив трёх раундов](../../reports/delegation/README.md). Настоящие прогоны
-не показали добавочной пользы помощников на проверенных задачах. В последнем
-раунде они увеличили медиану времени в 1.46 раза и uncached input в 2.93 раза.
-Один агент остаётся режимом по умолчанию; неизвестные стоимость и scope
-инструкций не получают PASS. Рабочий runtime и Delivery этим переносом
-результатов не меняются; harness сохранён в исходной feature-ветке.
-
-## Перенос результата
-
-Использование в реальной разработке → наблюдение → проверка → решение о
-стабилизации → понятный сценарий Product → проверка человеком. Поток возможен и
-от Product к Engineering. Различайте:
-
-- описанную процедуру;
-- исполняемый и проверенный механизм;
-- рабочее использование в определённой среде;
-- наблюдаемую добавочную пользу.
-
-Для включения в Product нужны конкретный пользовательский результат, зависимости,
-права, обработка отказа, тесты, стоимость и пределы заявления. Отсутствие эффекта
-может означать отклонение или сужение области, а не ещё больше инструкций.
-Предварительная публикация кода не является публичной раздачей пакета.
-
-## Conversation Index — архив и поиск разговоров
-
-[Локальный индекс](../conversation-index/README_RU.md) подготовлен для
-поиска по Codex/Claude историям с FTS5 и локальными embeddings; текущий
-статус — экспериментальная поставка, без автоматического импорта или hooks.
-Проверка реальной полноты и поиска требует [VPS-прогона](../conversation-index/VPS_PROMPT_RU.md).
+Adopt a mechanism only with a concrete engineering use, source owner, failure
+behavior, regression check and stated evidence limit. Record the decision in
+[current work](../../docs/STATUS.md); do not create another product route.

@@ -28,6 +28,8 @@ none
 
 ## Instructions for Codex
 
+{{PRACTICE_ROUTING}}
+
 1. Read the current task in `docs/tasks.md`.
 2. Read `docs/CONTRACT_LITE.md` or the project contract-lite section.
 3. Read only the files listed in the task unless verification shows more context

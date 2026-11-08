@@ -13,10 +13,10 @@ v=importlib.util.module_from_spec(spec);spec.loader.exec_module(v)
 class ContractTests(unittest.TestCase):
     def test_longest_prefix_preserves_zone(self):
         rules=v.validate_rules(json.loads((ROOT/'shared/ownership.json').read_text(encoding='utf-8')))
-        for path,expected in [('tools/run_codex_role.py','shared'),('product/pilots/README.md','author_eval'),
+        for path,expected in [('tools/run_codex_role.py','shared'),('product/pilots/README.md','archive'),
           ('engineering/USAGE_RU.md','engineering'),('engineering/experiments/new.md','engineering_experiments'),
           ('docs/governed/README.md','engineering'),('docs/vnext/history/old.md','archive'),
-          ('plugins/playbook-native/skills/playbook/scripts/solution_record.py','shared')]:
+          ('plugins/playbook-native/skills/playbook/scripts/solution_record.py','archive')]:
             self.assertEqual(v.classify(path,rules),expected)
         with self.assertRaises(ValueError):v.classify('surprise/new.txt',rules)
 

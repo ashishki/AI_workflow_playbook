@@ -1,11 +1,5 @@
-# Текущее продолжение — vNext
+# Retired direction
 
-Две зоны уже интегрируются в этой ветке. Прочитайте корневой AGENTS.md и
-`docs/vnext/STATUS.md`, затем соответствующий Engineering/Product маршрут.
-Не начинайте старую CF-очередь и не переизобретайте модель двух зон.
+The Native/Product direction is retired. Read [current scope](../STATUS.md).
 
-Прежний handoff с точными результатами preview.6 сохранён в
-`../vnext/history/HANDOFF.before-vnext.md`. Его ограничения не исчезли:
-не было доказано превосходство инструкции над plain, полноценные пользовательские
-проходы и независимый review в подходящей среде требуют отдельных наблюдений.
-Текущий код/CI и прошлые результаты различаются. Master и downstream не меняются.
+[Original decision or handoff](../../archive/2026-11-08-consolidation/docs/handoffs/CODEX_FRONTEND_SKILLS_MCP_HANDOFF.md) is retained as history.

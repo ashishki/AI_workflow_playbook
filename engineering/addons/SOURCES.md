@@ -45,6 +45,7 @@ No independent claim of efficacy is derived from upstream marketing or our packa
 
 Engineering usage and existing Role Runner remain authoritative. Browser checks
 continue to require the right checkout, useful behavior, inspected screenshots and
-honest gaps. Product/Native/Desktop runtime is unchanged. These Engineering addons
-are explicit optional experiments; full tests/independent review and downstream
-adoption remain separate decisions.
+honest gaps. On 2026-11-08 the owner requested conditional automatic selection:
+new packages permit it, while existing installations are preserved. The former
+Product/Native/Desktop direction is retired. Host behavior and downstream benefit
+remain separate observations; see ACCEPTANCE.md.

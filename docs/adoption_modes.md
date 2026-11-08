@@ -1,11 +1,9 @@
 # Adoption Modes
 
-> **Scope: Governed path.** The three modes below belong to the existing
-> initializer and formal workflow. [Native](native/QUICKSTART_RU.md) is a separate
-> source-preview entrypoint for new users, not a fourth initializer mode.
-> Its small project block and skills do not require these artifacts or review
-> gates. Existing governed projects retain their policies until an explicitly
-> chosen migration; setup must not silently downgrade them.
+> **Scope: initializer compatibility settings.** These controls belong to one
+> engineering workflow. Existing projects retain their chosen artifacts, review
+> gates and release requirements. The non-developer Native/Product route is retired.
+> New projects use the same task-conditioned practice guide at every setting.
 
 ## Purpose
 

@@ -1,11 +1,5 @@
-# Текущая продуктовая модель — Playbook vNext
+# Retired direction
 
-Полный путь, простое использование, постепенное раскрытие сложности.
-Единица результата — проверяемое изменение рабочего процесса и дальнейшее
-владение решением, не количество skills или сгенерированных приложений.
+The Native/Product direction is retired. Read [current scope](../STATUS.md).
 
-[Две зоны и shared core](../vnext/ARCHITECTURE_RU.md) ·
-[Product](../../product/README.md) · [Engineering](../../engineering/README.md).
-Предыдущая модель сохранена в `../vnext/history/MODEL.before-vnext.md`.
-Поддержка Codex/браузера/reviewer проверяется по среде; нет blanket promise для
-всех платформ и нет установленной универсальной экономии токенов.
+[Original decision or handoff](../../archive/2026-11-08-consolidation/docs/research/CODEX_FRONTEND_SKILLS_MCP_ADOPTION_RU.md) is retained as history.

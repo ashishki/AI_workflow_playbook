@@ -307,7 +307,7 @@ def main(argv: list[str] | None = None) -> int:
     telemetry_adapter = root / "templates/cost_adapters/python/telemetry_adapter.py"
     if telemetry_adapter.exists():
         checks.append(run_check(root, run_dir, "py_compile_templates", [sys.executable, "-m", "py_compile", str(telemetry_adapter)]))
-    checks.append(run_check(root, run_dir, "pytest", [sys.executable, "-m", "pytest", "-q"]))
+    checks.append(run_check(root, run_dir, "pytest", [sys.executable, "-m", "pytest", "-q", "--test-track", "current"]))
     checks.append(run_check(root, run_dir, "hook_tests", [sys.executable, "-m", "pytest", "tests/hooks", "-q"]))
     checks.extend(generated_project_checks(root, run_dir))
     checks.append(

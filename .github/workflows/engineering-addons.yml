@@ -27,10 +27,8 @@ jobs:
         run: python -m unittest discover -s engineering/addons -p "test_*.py" -v
       - name: Validate addon sources
         run: python engineering/addons/bundle.py check
-      - name: Check bundled runtime copies
-        run: python distribution/native/sync_runtime.py --check
-      - name: Check vNext contracts
-        run: python tools/vnext_check.py --root .
+      - name: Check engineering workflow and source contracts
+        run: python tools/check_repository.py --root .
       - name: Check submitted whitespace
         shell: bash
         env:

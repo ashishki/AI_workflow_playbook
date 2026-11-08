@@ -1,29 +1,41 @@
-# Общая основа двух зон
+# How the workflow is wired
 
-Это указатель владения, не новый runtime и не третья версия Playbook.
-Канонические реализации остаются по совместимым путям:
+Canonical implementations stay in their existing source paths. The front door
+calls them; it does not implement a second initializer or verifier.
 
-| Механизм | Канонический источник | Потребители |
+| Workflow point | Canonical implementation | Output / check |
 |---|---|---|
-| Инвентаризация среды без запуска | `tools/playbook_environment.py` | Обе зоны |
-| Независимое ревью | `tools/run_codex_role.py`, `tools/codex_role_run_lib.py` | Engineering и Product |
-| Состояние/явные снимки/передача | `tools/solution_record.py` | Обе зоны, необязательно |
-| Проверка UI | `plugins/playbook-native/skills/playbook-frontend/` | Обе зоны при доступном браузере |
-| RAG eval | `tools/rag_eval_*.py`, `docs/rag/` | Проекты с AI, не каждый сайт |
-| Формальный дизайн и проверки | `tools/feature_workflow.py`, `schemas/` | Governed и явно выбравшие его проекты |
-| Квитанции и расходы | `tools/receipt_run.py`, `tools/cost_rollup.py` | По нуждам проекта |
+| Start | `tools/init_playbook_project.py`, `templates/`, `schemas/` | Target scaffold and declared checks; initializer integration tests |
+| Connect / update / rollback | `tools/project_connection.py` through `tools/playbook.py` | Managed blocks, source hash, previews and recovery journals; conflict/interruption regressions |
+| Resume | `tools/playbook.py status` plus target task/state files | Git identity and observed metadata; CLI regressions |
+| Design a substantial change | `tools/feature_workflow.py` | Design, slice registry and bounded context; workflow/design tests |
+| Implement and verify | Generated `tools/verify_project.py`, `tools/playbook_validate.py` | Actual project checks and verification result; failing-command regression |
+| Independent review | `tools/run_codex_role.py`, `tools/codex_role_run_lib.py` | Review artifacts; runner isolation/publication tests |
+| Hand off | `tools/playbook.py handoff` and target task state | Non-overwriting snapshot; resume and stale-record tests |
+| UI / decision support | `engineering/addons/skills/`, `engineering/addons/bundle.py` | Same skill body packaged for either host; addon tests |
+| RAG, receipts and cost | `tools/rag_eval_*.py`, `tools/receipt_run.py`, `tools/cost_rollup.py` | Task-specific evidence; portable fixtures and unit tests |
 
-Пакетные копии runner и state helper создаёт существующий `sync_runtime.py`.
-CI требует побайтного совпадения: никаких двух вручную поддерживаемых движков.
-Установщик не переносит лабораторию и инженерный архив пользователю.
+[practices.json](practices.json) maps task conditions and skip conditions to
+existing documentation and skills. `tools/practice_library.py` generates a portable
+guide and a base instruction library; AGENTS/CLAUDE connect it to the task loop.
+Optional practices load on demand from the pinned source. New addon packages
+allow conditional host selection. The [selection suite](../evals/practice_selection/README.md)
+uses Harness Lab to check observable outcomes and unnecessary activation.
 
-[ownership.json](ownership.json) классифицирует **все tracked-файлы** по правилам
-точного пути/префикса. `python tools/vnext_check.py --root . --inventory`
-выдаёт фактический список. Неизвестный новый корневой путь — ошибка классификации,
-не молчаливое удаление. Generated inventory — навигация, не доказательство качества.
-[Карта 50 компонентов](component_map.json) сохраняет происхождение прежнего аудита
-и связывает его с полным жизненным циклом. Family mapping не означает построчный аудит.
+[workflows.json](workflows.json) records the supported scenarios, their guide,
+implementation and verification paths. `python tools/check_repository.py --root .`
+checks those connections and active navigation. It checks wiring, not user benefit.
 
-Инструкция направляет; инструмент проверяет конкретное условие; sandbox и
-права ограничивают действия. Снимок файлов не подтверждает запуск приложения,
-безопасность и бизнес-эффект. Распространение не меняет исходную лицензию.
+[ownership.json](ownership.json) classifies the full tracked source inventory.
+Use `--inventory` with the checker to inspect it. Archive ownership is explicit;
+new unknown top-level paths are errors. The old [50-component map](component_map.json)
+is historical provenance, not a current catalogue or claim of inspection.
+
+Shared helpers also have retained Native package copies. The existing
+`distribution/native/sync_runtime.py --check` enforces byte equality; those
+copies are not separate engines or part of the active engineering distribution.
+See [retained compatibility](../archive/README.md).
+
+An instruction describes behavior. A test checks a specific condition. A
+recorded snapshot describes observed state. None alone proves a working live
+integration or a productivity gain.

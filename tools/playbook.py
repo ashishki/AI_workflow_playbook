@@ -1,0 +1,279 @@
+#!/usr/bin/env python3
+"""One front door for initializing, inspecting, verifying and handing off a project."""
+from __future__ import annotations
+
+import argparse
+from datetime import datetime, timezone
+import json
+from pathlib import Path
+import re
+import subprocess
+import sys
+
+try:
+    from . import practice_library, project_connection, playbook_validate
+except ImportError:
+    import practice_library
+    import project_connection
+    import playbook_validate
+
+SOURCE = Path(__file__).resolve().parents[1]
+STATE_FILES = ('AGENTS.md', 'docs/tasks.md', 'docs/CODEX_PROMPT.md',
+               'CLAUDE.md', 'docs/PLAYBOOK_GUIDE.md',
+               'docs/CONTRACT_LITE.md', 'docs/IMPLEMENTATION_CONTRACT.md',
+               '.playbook/readiness_state.json', '.playbook/project_verification.json')
+RESULT = '.playbook-artifacts/project_verification.json'
+
+
+def task_state(root: Path) -> dict:
+    path = project_file(root, 'docs/tasks.md')
+    if not path.is_file():
+        return {'state': 'external_or_missing', 'current': None, 'blocked': [],
+                'next_action': 'Use the project\'s existing issue/task convention; docs/tasks.md is absent.'}
+    # Existing repositories also use level-two task headings and checkbox
+    # statuses. Interpret these for display without weakening contract validation.
+    pattern = re.compile(r'^(?:###\s+|##\s+(?=T[0-9]))([A-Za-z][A-Za-z0-9._-]*):\s*(.+?)\s*$')
+    blocks = playbook_validate.parse_task_blocks(path, heading_pattern=pattern)
+    lines = path.read_text(encoding='utf-8', errors='replace').splitlines()
+    records = []
+    for task in blocks:
+        record = task.to_record()
+        for key in ('verify', 'test'):
+            # Older nested AC test fields are references, not a task-level command.
+            line = lines[task.field_lines[key] - 1] if key in task.field_lines else ''
+            if line[:1].isspace():
+                record.pop(key, None)
+        records.append(record)
+    def normalized(task):
+        status = re.sub(r'^\[[ xX]\]\s*', '', task['status'])
+        return {**task, 'status': 'completed' if status.lower() == 'complete' else status}
+    completed = {t['task_id'] for t in records if playbook_validate.is_completed_status(normalized(t))}
+    remaining = [t for t in records if t['task_id'] not in completed]
+    blocked, available = [], []
+    for task in remaining:
+        missing = [dep for dep in task['dependencies'] if dep not in completed]
+        if missing or 'blocked' in task['status'].lower():
+            blocked.append({'task_id': task['task_id'], 'status': task['status'], 'unfinished_dependencies': missing})
+        else:
+            available.append(task)
+    active = [t for t in available if re.sub(r'^\[[ xX]\]\s*', '', t['status']).lower().replace('-', '_').replace(' ', '_')
+              in ('in_progress', 'doing', 'active', 'started')]
+    choices = active or available[:1]
+    current = choices[0] if len(choices) == 1 else None
+    if len(active) > 1:
+        action = 'Resolve multiple active tasks: ' + ', '.join(t['task_id'] for t in active)
+    elif current:
+        action = f"Continue {current['task_id']}: {current['title']}; use its declared acceptance and checks."
+    elif blocked:
+        action = 'Resolve the recorded blocked tasks/dependencies; do not bootstrap again.'
+    elif records:
+        action = 'All parsed tasks are complete; take the next task from the owner\'s request.'
+    else:
+        action = 'Task format is not recognized; read docs/tasks.md directly. No task was inferred.'
+    return {'state': 'ambiguous' if len(active) > 1 else 'active' if current else 'blocked' if blocked else 'complete' if records else 'unparsed',
+            'source': 'docs/tasks.md', 'completed': len(completed), 'total': len(records),
+            'current': ({k: current[k] for k in ('task_id', 'title', 'status', 'dependencies', 'planning_depth')}
+                        | {'checks': current.get('verify') or current.get('test') or []}) if current else None,
+            'blocked': blocked, 'next_action': action}
+
+
+def project_file(root: Path, relative: str) -> Path:
+    path = root / relative
+    if not path.resolve().is_relative_to(root):
+        raise ValueError(f'Project path escapes the selected root: {relative}')
+    return path
+
+
+def git(root: Path, *args: str) -> str | None:
+    try:
+        result = subprocess.run(
+            ['git', '--no-optional-locks', '-c', 'core.fsmonitor=false', '-C', str(root), *args],
+            text=True, capture_output=True, timeout=15, check=False)
+    except FileNotFoundError:
+        return None
+    return result.stdout.rstrip('\n') if result.returncode == 0 else None
+
+
+def inspect_project(root: Path) -> dict:
+    if not root.is_dir():
+        raise ValueError(f'Project directory does not exist: {root}')
+    head = git(root, 'rev-parse', '--verify', 'HEAD')
+    changes = git(root, 'status', '--porcelain=v1', '--untracked-files=normal')
+    verification = {'state': 'NOT_RUN', 'path': RESULT}
+    result_file = project_file(root, RESULT)
+    if result_file.exists():
+        if result_file.stat().st_size > 2_000_000:
+            raise ValueError(f'Verification record is too large: {RESULT}')
+        recorded = json.loads(result_file.read_text(encoding='utf-8'))
+        if not isinstance(recorded, dict) or recorded.get('schema_version') != 'playbook.project_verification_result.v1':
+            raise ValueError(f'Unsupported verification record: {RESULT}')
+        verification.update({
+            'state': 'RECORDED_UNVALIDATED',
+            'project_commit': recorded.get('project_commit'),
+            'finished_at': recorded.get('finished_at'),
+            'required_failures': recorded.get('required_failures'),
+            'head_relation': ('same' if head == recorded.get('project_commit') else 'different') if head else 'unknown',
+            'meaning': 'Recorded metadata and artifact-hash checks only; current working-tree correctness and release readiness are not validated.',
+            'failed_checks': [c.get('id') for c in recorded.get('checks', [])
+                              if isinstance(c, dict) and c.get('required') and not c.get('passed')],
+            'configuration_errors': recorded.get('configuration_errors', []),
+            'artifact_findings': [f.message for c in recorded.get('checks', []) if isinstance(c, dict)
+                                  for key in ('stdout_ref', 'stderr_ref')
+                                  for f in playbook_validate.artifact_ref_findings(root, c.get(key), key)],
+        })
+    state_files = [name for name in STATE_FILES if project_file(root, name).is_file()]
+    connection = project_connection.inspect(root)
+    tasks = task_state(root)
+    actions = []
+    if connection['state'] in ('interrupted', 'drifted'):
+        actions.append('Resolve the connection transaction/drift before updating or loading practices.')
+    elif connection['state'] == 'not_connected':
+        actions.append('Preview init --retrofit to connect practices while preserving this project.')
+    if verification['state'] == 'NOT_RUN':
+        actions.append('Run the configured project checks; no verification result is recorded.')
+    elif verification.get('required_failures') or verification.get('failed_checks') or verification.get('configuration_errors'):
+        actions.append('Fix or explain the recorded failed/configuration checks before claiming completion.')
+    elif verification.get('head_relation') == 'different' or verification.get('artifact_findings'):
+        actions.append('Recorded verification is stale or its artifacts are invalid; re-run relevant checks.')
+    actions.append(tasks['next_action'])
+    return {
+        'schema_version': 'playbook.session_snapshot.v1',
+        'observed_at': datetime.now(timezone.utc).isoformat(),
+        'root': str(root), 'git_root': git(root, 'rev-parse', '--show-toplevel'),
+        'branch': git(root, 'symbolic-ref', '--short', '-q', 'HEAD'),
+        'head': head, 'changes': changes.splitlines() if changes is not None else None,
+        'configured': ('.playbook/project_verification.json' in state_files
+                       and project_file(root, 'tools/verify_project.py').is_file()),
+        'state_files': state_files, 'verification': verification,
+        'connection': connection, 'tasks': tasks, 'next_actions': actions,
+    }
+
+
+def render_handoff(snapshot: dict) -> str:
+    verification = snapshot['verification']
+    lines = ['# Playbook session snapshot', '',
+             f"Observed: {snapshot['observed_at']}", f"Project: {snapshot['root']}",
+             f"Git root: {snapshot['git_root'] or 'unavailable'}",
+             f"Branch: {snapshot['branch'] or 'detached or unavailable'}",
+             f"HEAD: {snapshot['head'] or 'unavailable (possibly no commits yet)'}", '',
+             '## Working tree', '']
+    changes = snapshot['changes']
+    lines.extend([f'- {line}' for line in changes] if changes else
+                 ['Git status unavailable.' if changes is None else 'Clean at observation time.'])
+    lines += ['', '## Read before continuing', '']
+    lines.extend(f'- `{name}`' for name in snapshot['state_files'])
+    if not snapshot['state_files']:
+        lines.append('No standard Playbook state files found. Use the project\'s existing instructions and task state.')
+    connection, tasks = snapshot['connection'], snapshot['tasks']
+    lines += ['', '## Connection and task', '', f"Connection: {connection['state']}"]
+    if connection.get('source'):
+        lines.append(f"Pinned source: {connection['source']['commit']} / {connection['source']['content_sha256']}")
+        lines.append('Enabled practices: ' + ', '.join(connection['enabled_practices']))
+    if connection.get('drift'):
+        lines.append('Managed drift: ' + ', '.join(connection['drift']))
+    if connection.get('pending'):
+        lines.append('Pending transaction: ' + connection['pending']['transaction'])
+    lines.append(f"Task state: {tasks['state']}")
+    if tasks.get('current'):
+        lines.append(f"Current task: {tasks['current']['task_id']} — {tasks['current']['title']}")
+    for item in tasks['blocked']:
+        lines.append(f"Blocked: {item['task_id']} ({item['status']}); dependencies: {item['unfinished_dependencies']}")
+    lines += ['', '## Verification', '', f"{verification['state']}: `{verification['path']}`"]
+    if verification['state'] != 'NOT_RUN':
+        lines += [f"Recorded commit: {verification.get('project_commit')}",
+                  f"Recorded finish: {verification.get('finished_at')}",
+                  f"Recorded required failures: {verification.get('required_failures')}",
+                  f"Relation to current HEAD: {verification['head_relation']}.",
+                  verification['meaning']]
+        for issue in verification.get('artifact_findings', []) + verification.get('configuration_errors', []):
+            lines.append('- ' + str(issue))
+        if verification.get('failed_checks'):
+            lines.append('Recorded failed checks: ' + ', '.join(map(str, verification['failed_checks'])))
+    lines += ['', '## Next session', '',
+              *[f'- {a}' for a in snapshot['next_actions']], '',
+              'Task statuses are read from existing records, not independently accepted here.',
+              'Record decisions and open findings in the project\'s existing task/state files.', '']
+    return '\n'.join(lines)
+
+
+def main(argv: list[str] | None = None) -> int:
+    argv = list(sys.argv[1:] if argv is None else argv)
+    if argv and argv[0] == 'init':
+        try:
+            print(json.dumps(project_connection.initialize(SOURCE, argv[1:]), indent=2))
+            return 0
+        except (OSError, ValueError, KeyError) as exc:
+            print(f'playbook: {exc}', file=sys.stderr)
+            return 2
+    parser = argparse.ArgumentParser(description=__doc__)
+    sub = parser.add_subparsers(dest='command', required=True)
+    sub.add_parser('init', help='Create a scaffold (default lean-core); init --help lists existing options.')
+    practices = sub.add_parser('practices', help='Show conditions or load selected procedures from the pinned source.')
+    practices.add_argument('--show', help='Show one practice and its canonical source paths.')
+    practices.add_argument('--root', type=Path, default=Path('.'))
+    practices.add_argument('--enable', action='append', help='Load this practice into a connected project; repeatable.')
+    practices.add_argument('--apply', action='store_true')
+    practices.add_argument('--diff', action='store_true')
+    for command in ('update', 'rollback'):
+        child = sub.add_parser(command, help='Preview managed changes; --apply performs them.')
+        child.add_argument('--root', type=Path, default=Path('.'))
+        child.add_argument('--apply', action='store_true')
+        child.add_argument('--diff', action='store_true')
+        if command == 'rollback':
+            child.add_argument('--transaction', required=True)
+    for command, help_text in (
+        ('status', 'Inspect Git, state locations and recorded verification; read-only.'),
+        ('verify', 'Execute the selected project\'s configured verifier and preserve its exit code.'),
+        ('handoff', 'Print a factual session snapshot; optionally save to a new file.'),
+    ):
+        child = sub.add_parser(command, help=help_text, description=help_text)
+        child.add_argument('--root', type=Path, default=Path('.'), help='Target project directory.')
+        if command == 'status':
+            child.add_argument('--json', action='store_true', help='Emit structured snapshot metadata.')
+        if command == 'handoff':
+            child.add_argument('--output', type=Path, help='Create this file exclusively; never overwrite.')
+    args = parser.parse_args(argv)
+    try:
+        if args.command == 'practices':
+            if args.show and args.enable:
+                raise ValueError('Choose --show or --enable')
+            if args.enable:
+                result = project_connection.update(args.root.expanduser().resolve(strict=True), SOURCE,
+                                                   apply=args.apply, enable=args.enable, diff=args.diff)
+                print(json.dumps(result, indent=2))
+            else:
+                print(practice_library.details(SOURCE, args.show) if args.show else practice_library.guide(SOURCE), end='')
+            return 0
+        root = args.root.expanduser().resolve(strict=True)
+        if not root.is_dir():
+            raise ValueError('Project root must be a directory')
+        if args.command in ('update', 'rollback'):
+            result = (project_connection.update(root, SOURCE, apply=args.apply, diff=args.diff) if args.command == 'update'
+                      else project_connection.rollback(root, args.transaction, apply=args.apply, diff=args.diff))
+            print(json.dumps(result, indent=2))
+            return 0
+        if args.command == 'verify':
+            verifier = project_file(root, 'tools/verify_project.py')
+            config = project_file(root, '.playbook/project_verification.json')
+            if not verifier.is_file() or not config.is_file():
+                raise ValueError('No configured project verifier. Use the project\'s existing checks; '
+                                 'for Playbook source use tools/verify_playbook.py.')
+            return subprocess.run([sys.executable, str(verifier), '--root', str(root)],
+                                  cwd=root, check=False).returncode
+        snapshot = inspect_project(root)
+        content = (json.dumps(snapshot, indent=2, ensure_ascii=False) + '\n'
+                   if args.command == 'status' and args.json else render_handoff(snapshot))
+        if args.command == 'handoff' and args.output:
+            with args.output.expanduser().open('x', encoding='utf-8') as stream:
+                stream.write(content)
+            print(f'Snapshot written: {args.output}')
+        else:
+            print(content, end='')
+        return 0
+    except (OSError, ValueError, KeyError, TypeError, subprocess.TimeoutExpired) as exc:
+        print(f'playbook: {exc}', file=sys.stderr)
+        return 2
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())

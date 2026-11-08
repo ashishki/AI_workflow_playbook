@@ -1,6 +1,6 @@
 ---
 name: playbook-decision-clarification
-description: Resolve material ambiguity in work rules or a technical decision before implementation. Use explicitly when the next safe step depends on a missing decision; do not interrogate the owner on every small change.
+description: Resolve material ambiguity when the next correct implementation step depends on a missing business rule or technical decision. Skip questions answerable from repository facts or a reasonable reversible choice.
 ---
 
 # Clarify enough to proceed

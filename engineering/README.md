@@ -1,32 +1,189 @@
-# Engineering — рабочая инженерная система
+# Work with the Playbook
 
-Здесь автор **использует Playbook для создания новых и развития текущих проектов**,
-а не только исследует методику. Реальная разработка, использование собственной
-системы и R&D — три связанных, но разных режима.
+The loop is: **choose a result → implement → verify → review if required → save
+state**. Use the same loop for a new project and an existing one. Read the target
+repository's instructions first; its contract decides which checks and approvals
+apply. A small fix can stay small.
 
-[Как работать](USAGE_RU.md) · [Эксперименты и перенос в продукт](experiments/README.md) ·
-[Общие механизмы](../shared/README.md) · [Полный Governed](../docs/governed/README.md).
+Commands below run from your pinned Playbook checkout. Replace `../my-project`
+with your target. The front door uses existing tools; it does not install an agent
+or invoke a model. See [command details](../tools/README.md).
 
-Рабочие исходники остаются по прежним путям: `tools/`, `prompts/`, `schemas/`,
-`templates/`, `PLAYBOOK.md`. Это намеренная совместимость, не недоделанный перенос.
-Engineering — полноценный вход к ним. Ни один downstream не мигрирует автоматически.
+## Start a project
 
-Для длинных и рискованных проектов доступны Feature Workflow, независимые
-проверки и Deep Review, AI/RAG eval, cost controls, continuity и recovery.
-Подключайте их по контракту проекта и реальному риску, не по бренду модели.
-Работающая модель и настройки основного агента остаются настройками его среды.
+First identify the problem, how it is handled today, and an observable result.
+Choose the project's actual test command. For a Python project using unittest:
 
-Экспериментальная ветка не является новой рабочей версией. Перед использованием
-нового механизма: область изменений, закреплённая версия, проверки, ограничения,
-откат. Технически успешный эксперимент не доказывает пользовательскую пользу.
+```bash
+python3 tools/playbook.py init ../my-project \
+  --project-name "Invoice service" \
+  --operational-pain "Retrying an invoice request creates duplicate invoices." \
+  --current-workaround "An operator finds and removes duplicates manually." \
+  --first-proof-metric "Retrying the same request creates exactly one invoice." \
+  --verify-argv '["{python}", "-m", "unittest", "discover", "-s", "tests", "-v"]' \
+  --dry-run
+```
 
-## Необязательные дополнения для Codex и Claude Code
+Inspect the planned files, then run the same command without `--dry-run`.
+Use your own problem and tests, not these example answers. For a Node project,
+the check might be `["npm", "test", "--", "--run"]`; declare multiple
+`--verify-argv` arrays when needed. Dependencies belong to the target project.
 
-[Engineering Addons](addons/README_RU.md): понимание изменений, уточнение решений,
-браузерная проверка и очередь тяжёлых команд. Один набор исходников, две локальные
-упаковки; только явное подключение/вызов. Установка внешних CLI, реальные host-прогоны
-и решение об использовании отделены от проверки файлов. Product/Desktop не меняются.
+The initializer also connects a task-conditioned practice guide to new `AGENTS.md`
+and `CLAUDE.md` files. Read only the applicable procedures; the local library is
+not loaded wholesale. [Selection and existing-project adoption](INTEGRATIONS.md).
 
-Для поиска по истории собственных агентных сессий подготовлен необязательный
-[Conversation Index](conversation-index/README_RU.md) (Codex/Claude,
-SQLite FTS5 + локальный смысловой поиск). Он не включён автоматически.
+The initializer creates a scaffold, including `AGENTS.md`, `docs/tasks.md`,
+`docs/CONTRACT_LITE.md`, `.playbook/project_verification.json` and
+`tools/verify_project.py`. Fill the project-specific contract and first task;
+the generated files do not constitute an implementation. The connection records
+the Playbook commit and a hash of its actual source inputs, including local changes.
+The initializer preserves owner files and does not
+create a Git repository; use your normal Git setup for a new directory.
+
+The default front-door setting is `lean-core`. Existing initializer settings and
+advanced options remain available through `init --help`. Use a deeper design when
+the change crosses components, changes persisted data or needs an approved
+architecture; see [Feature Workflow](../tools/README.md#design-and-review).
+
+## Connect an existing project
+
+Read its instructions, contract and CI first. Work on a separate branch or
+worktree. Preview adoption without changing the target:
+
+```bash
+python3 tools/playbook.py init ../my-project --retrofit --diff
+```
+
+The preview reports detected stacks and suggested checks. Suggestions never run
+and do not replace the full commands declared by the project. Supply those
+commands explicitly if the project has no configured Playbook verifier:
+
+```bash
+python3 tools/playbook.py init ../my-project --retrofit \
+  --verify-argv '["{python}", "-m", "pytest", "tests", "-q"]' --diff
+# Repeat the reviewed command with --apply to connect it.
+```
+
+Apply preserves existing instructions and adds a marked routing block, a short
+guide, the base procedures and a connection manifest. Existing task state,
+contracts, governance mode and verification configuration remain authoritative.
+An existing verifier/configuration pair is kept, including when additional
+commands were supplied. No new task queue or contract is imported during retrofit.
+Conflicting guidance or edited managed files require reconciliation.
+
+The commands can be run through the target's Python environment so its test
+dependencies are available. Connecting instructions does not install external
+skills, enable a model or require Claude Code.
+
+## Continue a project
+
+```bash
+python3 tools/playbook.py status --root ../my-project
+```
+
+Read the target's `AGENTS.md`, current task and handoff. Compare them with the
+actual branch, HEAD and working tree. Choose the first unfinished task within
+the user's request. Do not reinitialize an already configured project.
+
+`status` shows the connection/source revision, selected procedures, current task,
+unfinished dependencies, failed recorded checks, artifact problems and next actions.
+It understands canonical task headings and older `## T01`/checkbox records. If the
+format is unknown it asks the reader to use the existing state directly. It never
+executes a task or treats a recorded completion as independent acceptance.
+
+Give your coding agent this request, adapted to the task:
+
+> Read this project's instructions and current task. Check the working tree and
+> existing verification. Implement the requested change, run the relevant checks,
+> handle the reviews required by this project, and record the actual result and
+> next step. Preserve unrelated changes and existing permissions.
+
+## Implement and verify
+
+1. State the expected behavior and a useful acceptance check in the current task.
+   Record the baseline when relevant; a known failure needs an explanation.
+2. Implement a bounded change. Add a regression test for a behavior bug; avoid
+   tests that merely repeat the implementation.
+3. Run the focused checks, then the configured project verifier:
+
+   ```bash
+   python3 tools/playbook.py verify --root ../my-project
+   ```
+
+   This runs the **target project's** `tools/verify_project.py`, including its
+   declared commands and any existing contract checks. Inspect those commands before running
+   an unfamiliar repository. It returns the verifier's exit code and writes
+   `.playbook-artifacts/project_verification.json` in the target.
+4. Run independent review when required by the project, using its existing
+   [Role Runner](../tools/README.md#design-and-review). Fix findings and recheck
+   the affected behavior. A review request is not a completed review.
+5. Update task state with observed checks, limitations and the next action.
+   A passing test run does not by itself approve a design, deployment or release.
+
+For UI changes, inspect the running interface when browser access is available;
+for AI behavior, use relevant eval cases. [Optional mechanisms](INTEGRATIONS.md)
+connect these needs to their implementations. No browser/model access means
+that part is unverified, not implicitly passed.
+
+## Hand off and resume
+
+Keep the result in `docs/tasks.md`. In projects that use it, update
+`docs/CODEX_PROMPT.md`; a lean project can keep its concise next-step state in
+`AGENTS.md`. Preserve the project's existing state convention.
+
+Record the completed change, actual checks, open findings, decisions and next
+task. Then produce a factual snapshot:
+
+```bash
+python3 tools/playbook.py handoff --root ../my-project
+# Optional: create a new file; existing files are never overwritten.
+python3 tools/playbook.py handoff --root ../my-project --output /tmp/invoice-handoff.md
+```
+
+The snapshot contains Git identity, changed paths, task/dependency state and
+recorded verification metadata. Artifact hashes are checked; this does not prove
+that an old successful check applies to the current working tree. The next session runs
+`status` again and reads the task state before continuing.
+
+## Update and rollback
+
+```bash
+python3 tools/playbook.py update --root ../my-project --diff
+# Apply the same reviewed update with --apply.
+python3 tools/playbook.py rollback --root ../my-project --transaction TRANSACTION_ID --diff
+# Apply the reviewed rollback with --apply.
+```
+
+Updates affect owned reusable files and marked instruction blocks. Tasks,
+contracts and verification configuration belong to the project after creation.
+Edits outside marked blocks are preserved; edits inside managed content stop the
+operation. The local transaction ID identifies the exact before/after images.
+Rollback refuses to overwrite subsequent owner edits or a newer transaction.
+
+An interrupted operation appears in `status`; roll back its transaction before
+starting another. Journals stay in `.playbook/transactions/` and should remain
+local. On POSIX, a dead process's lock can be recovered; a live or unidentifiable
+lock is refused. Inspect the owner before manually removing a stale lock on an
+unsupported host. Preview is read-only. There is no forced overwrite switch.
+
+Optional practice loading uses the same transaction mechanism:
+
+```bash
+python3 tools/playbook.py practices --show ui
+python3 tools/playbook.py practices --root ../my-project --enable ui --diff
+python3 tools/playbook.py practices --root ../my-project --enable ui --apply
+```
+
+The agent may load an applicable procedure within an authorized task. Loading
+adds instructions, not tool permissions. If the checkout differs from the
+recorded source hash, review an update first. Offline projects retain the already
+enabled procedures; loading another one needs the pinned source checkout.
+
+## Working on the Playbook itself
+
+Use [repository setup](SETUP.md) and [current status](../docs/STATUS.md).
+Keep method experiments [separate from project work](experiments/README.md).
+The [reference manual](../PLAYBOOK.md) describes adopted formal contracts;
+existing projects retain them. Retired editions and onboarding live only in
+the [archive](../archive/README.md).

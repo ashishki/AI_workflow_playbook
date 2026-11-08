@@ -1,0 +1,237 @@
+{
+  "schema_version": "playbook.workflows.v1",
+  "meaning": "Source connections, not live-host acceptance or proof of benefit.",
+  "workflows": [
+    {
+      "id": "init",
+      "guides": [
+        "engineering/README.md",
+        "tools/README.md"
+      ],
+      "implementation": [
+        "tools/playbook.py",
+        "tools/init_playbook_project.py",
+        "templates/AGENTS.md",
+        "templates/TASKS.md",
+        "tools/project_connection.py",
+        "templates/PLAYBOOK_CONNECTION.md"
+      ],
+      "verification": [
+        "tests/integration/test_playbook_cli.py",
+        "tests/integration/test_initializer.py",
+        "tests/unit/test_project_connection.py"
+      ]
+    },
+    {
+      "id": "status",
+      "guides": [
+        "engineering/README.md",
+        "tools/README.md"
+      ],
+      "implementation": [
+        "tools/playbook.py",
+        "tools/project_connection.py",
+        "tools/playbook_validate.py"
+      ],
+      "verification": [
+        "tests/integration/test_playbook_cli.py",
+        "tests/unit/test_project_connection.py"
+      ]
+    },
+    {
+      "id": "verify",
+      "guides": [
+        "engineering/README.md",
+        "tools/README.md"
+      ],
+      "implementation": [
+        "tools/playbook.py",
+        "tools/init_playbook_project.py",
+        "tools/playbook_validate.py",
+        "schemas/project_verification_result.schema.json"
+      ],
+      "verification": [
+        "tests/integration/test_playbook_cli.py",
+        "tests/integration/test_initializer.py"
+      ]
+    },
+    {
+      "id": "handoff",
+      "guides": [
+        "engineering/README.md",
+        "tools/README.md"
+      ],
+      "implementation": [
+        "tools/playbook.py"
+      ],
+      "verification": [
+        "tests/integration/test_playbook_cli.py"
+      ]
+    },
+    {
+      "id": "design",
+      "guides": [
+        "tools/README.md",
+        "PLAYBOOK.md"
+      ],
+      "implementation": [
+        "tools/feature_workflow.py",
+        "schemas/feature_design.schema.json"
+      ],
+      "verification": [
+        "tests/unit/test_feature_workflow.py",
+        "tests/unit/test_feature_design.py"
+      ]
+    },
+    {
+      "id": "review",
+      "guides": [
+        "tools/README.md",
+        "docs/codex_role_execution_harness.md"
+      ],
+      "implementation": [
+        "tools/run_codex_role.py",
+        "tools/codex_role_run_lib.py"
+      ],
+      "verification": [
+        "tests/unit/test_codex_role_run.py",
+        "tests/unit/test_codex_role_run_publication.py"
+      ]
+    },
+    {
+      "id": "rag",
+      "guides": [
+        "examples/rag_eval/minimal/README.md"
+      ],
+      "implementation": [
+        "tools/rag_eval_validate.py",
+        "tools/rag_eval_score.py",
+        "tools/rag_eval_compare.py"
+      ],
+      "verification": [
+        "tests/unit/test_rag_eval_tools.py"
+      ]
+    },
+    {
+      "id": "evidence_and_cost",
+      "guides": [
+        "tools/README.md"
+      ],
+      "implementation": [
+        "tools/receipt_run.py",
+        "tools/cost_rollup.py",
+        "tools/integrity_check.py"
+      ],
+      "verification": [
+        "tests/unit/test_receipt_and_evidence.py",
+        "tests/unit/test_existing_tools.py"
+      ]
+    },
+    {
+      "id": "agent_addons",
+      "guides": [
+        "engineering/INTEGRATIONS.md"
+      ],
+      "implementation": [
+        "engineering/addons/bundle.py"
+      ],
+      "verification": [
+        "engineering/addons/test_bundle.py"
+      ]
+    },
+    {
+      "id": "conversation_search",
+      "guides": [
+        "engineering/INTEGRATIONS.md",
+        "engineering/conversation-index/SKILL.md"
+      ],
+      "implementation": [
+        "engineering/conversation-index/conversation_index.py"
+      ],
+      "verification": [
+        "engineering/conversation-index/test_conversation_index.py",
+        "engineering/conversation-index/test_external_providers.py"
+      ]
+    },
+    {
+      "id": "practice_selection",
+      "guides": [
+        "engineering/INTEGRATIONS.md",
+        "templates/AGENTS.md",
+        "templates/CLAUDE.md",
+        "evals/practice_selection/README.md"
+      ],
+      "implementation": [
+        "shared/practices.json",
+        "tools/practice_library.py",
+        "tools/init_playbook_project.py",
+        "engineering/addons/bundle.py",
+        "tools/project_connection.py"
+      ],
+      "verification": [
+        "tests/integration/test_playbook_cli.py",
+        "tests/unit/test_repository_navigation.py",
+        "engineering/addons/test_bundle.py",
+        "evals/practice_selection/suite.py",
+        "tests/integration/test_practice_selection_eval.py"
+      ]
+    },
+    {
+      "id": "connect",
+      "guides": [
+        "engineering/README.md",
+        "tools/README.md"
+      ],
+      "implementation": [
+        "tools/playbook.py",
+        "tools/project_connection.py"
+      ],
+      "verification": [
+        "tests/unit/test_project_connection.py",
+        "tests/integration/test_playbook_cli.py"
+      ]
+    },
+    {
+      "id": "update",
+      "guides": [
+        "engineering/README.md",
+        "tools/README.md"
+      ],
+      "implementation": [
+        "tools/playbook.py",
+        "tools/project_connection.py"
+      ],
+      "verification": [
+        "tests/unit/test_project_connection.py",
+        "tests/integration/test_playbook_cli.py"
+      ]
+    },
+    {
+      "id": "rollback",
+      "guides": [
+        "engineering/README.md",
+        "tools/README.md"
+      ],
+      "implementation": [
+        "tools/playbook.py",
+        "tools/project_connection.py"
+      ],
+      "verification": [
+        "tests/unit/test_project_connection.py",
+        "tests/integration/test_playbook_cli.py"
+      ]
+    },
+    {
+      "id": "local_example",
+      "guides": [
+        "examples/engineering/README.md"
+      ],
+      "implementation": [
+        "examples/engineering/demo.py"
+      ],
+      "verification": [
+        "tests/integration/test_playbook_cli.py"
+      ]
+    }
+  ]
+}

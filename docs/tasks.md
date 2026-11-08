@@ -1,6 +1,6 @@
 # AI Workflow Playbook Tasks
 
-Status: active core framework task graph
+Status: historical framework task ledger; current work is in [STATUS.md](STATUS.md)
 Last updated: 2026-07-30
 
 This file tracks framework work for the playbook itself. It is separate from

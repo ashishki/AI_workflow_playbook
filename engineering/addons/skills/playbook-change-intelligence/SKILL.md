@@ -1,6 +1,6 @@
 ---
 name: playbook-change-intelligence
-description: Explain the behavioral and architectural consequences of a selected PR or revision range. Use explicitly for owner catch-up or pre-merge understanding, not as an automatic code-writing or publishing workflow.
+description: Explain the behavioral and architectural consequences of a selected PR or revision range when the owner needs catch-up or a merge decision. Skip routine edits without a change-analysis need; do not publish or approve.
 ---
 
 # Understand the change

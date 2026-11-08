@@ -1,0 +1,190 @@
+{
+  "schema_version": "playbook.practices.v1",
+  "selection": "Agent selects by task semantics and observed repository facts; not substring matching. Read only selected procedures.",
+  "practices": [
+    {
+      "id": "task-and-proof",
+      "when": "Every implementation or behavior change.",
+      "skip_when": "Pure discussion with no implementation.",
+      "action": "Read the current task and contract; state acceptance, run meaningful checks, record results and the next step. Use the existing project verifier.",
+      "sources": [
+        "docs/testing/test_first_protocol.md",
+        "docs/runtime_verification_protocol.md"
+      ]
+    },
+    {
+      "id": "design",
+      "when": "A change crosses component boundaries, alters persisted/API contracts, or the project declares compact_design/designed_slices.",
+      "skip_when": "A bounded local fix with no contract or architecture change.",
+      "action": "Use tools/feature_workflow.py and the project design registry. Keep required human approval and slice scope. Do not create a second design process.",
+      "sources": [
+        "docs/heavy_task_mode.md",
+        "docs/adr/ADR-002-feature-design-companion-json.md"
+      ]
+    },
+    {
+      "id": "review",
+      "when": "The project requires review, a significant boundary is reached, or the user asks for independent review.",
+      "skip_when": "A trivial edit for which the project requires no review.",
+      "action": "Use tools/run_codex_role.py with project policy. Independent review is a separate authorized execution; missing runtime stays NOT_RUN.",
+      "sources": [
+        "docs/codex_role_execution_harness.md",
+        "docs/codex_exec_subagent_protocol.md"
+      ]
+    },
+    {
+      "id": "ui",
+      "when": "The task changes a rendered interface or user interaction.",
+      "skip_when": "Backend-only or prose-only changes without a UI effect.",
+      "action": "Apply the browser-check procedure to the affected behavior using an available browser. Record actual observations and gaps.",
+      "sources": [
+        "engineering/addons/skills/playbook-browser-check/SKILL.md",
+        "docs/testing/ui_verification.md"
+      ]
+    },
+    {
+      "id": "rag",
+      "when": "The change affects retrieval, indexing, chunking, grounding, citations or answer/no-answer behavior.",
+      "skip_when": "An unrelated task in a repository that happens to contain RAG.",
+      "action": "Choose relevant eval cases and data/ACL checks. Use existing project RAG tools; add the optional toolkit only if the task calls for it. Fixture scores do not prove live quality.",
+      "sources": [
+        "docs/rag/RAG_DATA_READINESS.md",
+        "docs/rag/RAG_ACCEPTANCE_CRITERIA.md",
+        "docs/rag/RAG_EVAL_TOOL_ADAPTERS.md",
+        "examples/rag_eval/minimal/README.md"
+      ]
+    },
+    {
+      "id": "privacy-design",
+      "when": "The task requests design/review of personal-data boundaries in LLM/RAG or tool output.",
+      "skip_when": "Generic security work, unrelated LLM use, or direct processing of live personal data.",
+      "action": "Apply the privacy-design skill within its design/review role. Produce findings and synthetic acceptance cases; route implementation through project tasks.",
+      "sources": [
+        "engineering/skills/design-llm-privacy/SKILL.md",
+        "engineering/skills/design-llm-privacy/references/design-checks.md",
+        "engineering/skills/design-llm-privacy/references/evaluation.md"
+      ]
+    },
+    {
+      "id": "cost",
+      "when": "The task introduces material model usage, retries, fan-out or a routing/caching decision.",
+      "skip_when": "No model calls or a documentation-only change.",
+      "action": "Declare the workload and budget, record observed usage, cap retries/fan-out and use existing telemetry. Unknown spend is unknown.",
+      "sources": [
+        "docs/cost_budget_guardrails.md",
+        "docs/cost_telemetry_protocol.md",
+        "docs/cache_context_layout.md"
+      ]
+    },
+    {
+      "id": "clarify",
+      "when": "A missing business rule or technical decision blocks the next correct implementation step.",
+      "skip_when": "The answer follows from the repository or a reasonable reversible choice.",
+      "action": "Apply decision clarification only to the blocking decision, while continuing independent work.",
+      "sources": [
+        "engineering/addons/skills/playbook-decision-clarification/SKILL.md"
+      ]
+    },
+    {
+      "id": "understand-change",
+      "when": "The user needs to understand a PR/revision range or decide whether to merge a substantive change.",
+      "skip_when": "A routine code edit without a change-analysis request or decision.",
+      "action": "Apply change intelligence to the actual diff; connect behavior, evidence and decisions. This is not independent approval.",
+      "sources": [
+        "engineering/addons/skills/playbook-change-intelligence/SKILL.md"
+      ]
+    },
+    {
+      "id": "heavy-checks",
+      "when": "Heavy tests/builds compete for measured resources and the existing heavy CLI is available.",
+      "skip_when": "Ordinary fast commands or an unverified host/tool installation.",
+      "action": "Use the existing heavy-checks procedure for selected commands. Do not install a scheduler or assume Windows compatibility.",
+      "sources": [
+        "engineering/addons/skills/playbook-heavy-checks/SKILL.md"
+      ]
+    },
+    {
+      "id": "external-tools",
+      "when": "The task adds or changes an external skill, MCP/tool integration or its authority.",
+      "skip_when": "Using an already approved tool within existing scope.",
+      "action": "Review source, declared capabilities and trust evidence before activation. Existing approval remains valid; missing dependencies are explicit gaps.",
+      "sources": [
+        "docs/external_skill_security_policy.md",
+        "reference/external_tools_mcp_companion.md"
+      ]
+    },
+    {
+      "id": "research",
+      "when": "A consequential design decision requires information missing from the repository.",
+      "skip_when": "The repository already answers the question.",
+      "action": "Gather task-scoped sources and record evidence and uncertainty; translate findings into the existing design/task route.",
+      "sources": [
+        "reference/research_companion.md",
+        "templates/skills/research_skill.md"
+      ]
+    },
+    {
+      "id": "simplify",
+      "when": "The user asks to simplify or review complexity, or a demonstrated duplication blocks maintainability.",
+      "skip_when": "Speculative refactoring during an unrelated fix.",
+      "action": "Use the simplification review to identify deletions and consolidate owners. Implement accepted findings through normal tasks.",
+      "sources": [
+        "prompts/audit/PROMPT_SIMPLIFY.md",
+        "templates/skills/simplification_skill.md"
+      ]
+    },
+    {
+      "id": "recover",
+      "when": "A command fails repeatedly, work is interrupted or an external action has an unknown outcome.",
+      "skip_when": "A healthy task with no recovery need.",
+      "action": "Diagnose from evidence, preserve current work, distinguish retry-safe actions and unknown outcomes; do not restart completed phases.",
+      "sources": [
+        "docs/agent_harness/ERROR_RECOVERY_PLAYBOOK.md",
+        "docs/bounded_correction_turns.md"
+      ]
+    },
+    {
+      "id": "handoff",
+      "when": "Ending a task/session or resuming work in a fresh session.",
+      "skip_when": "No project work occurred.",
+      "action": "Update the existing task/state convention with results, open findings and next step. Reconcile it with Git when resuming.",
+      "sources": [
+        "docs/workflow_continuity_retrofit.md"
+      ]
+    },
+    {
+      "id": "context",
+      "when": "A long task or review needs a bounded packet of current project context.",
+      "skip_when": "The task is already clear from a few local files.",
+      "action": "Use existing task Context-Refs, instruction manifest and context-packet tools. Check references and prefer canonical files over generated summaries.",
+      "sources": [
+        "docs/cognition/retrieval_context_packets.md",
+        "docs/cognition_layer_integrity.md",
+        "docs/readme_first_knowledge_index.md"
+      ]
+    },
+    {
+      "id": "test-quality",
+      "when": "A regression test can pass without proving the behavior, or acceptance requires stronger independent cases.",
+      "skip_when": "A straightforward check already reproduces and verifies the requested behavior.",
+      "action": "Choose relevant property, mutation or holdout checks. Keep hidden acceptance data out of implementation context and record what the tests actually prove.",
+      "sources": [
+        "docs/testing/property_and_mutation_oracles.md",
+        "docs/testing/holdout_acceptance.md"
+      ]
+    },
+    {
+      "id": "autonomous-runtime",
+      "when": "The project introduces scheduled or event-triggered autonomous actions in a real environment.",
+      "skip_when": "Interactive local development or a script with no autonomous execution requirement.",
+      "action": "Define the trigger, tool permissions, human boundaries, monitoring and recovery. Actual deployment and external actions follow project authority.",
+      "sources": [
+        "docs/autonomous_workflows/TRIGGER_CONTRACT.md",
+        "docs/autonomous_workflows/ROUTINE_RUNBOOK.md",
+        "docs/autonomous_workflows/MONITORING_FALLBACK_CHECKLIST.md",
+        "docs/agent_harness/TOOL_PERMISSION_POLICY.md",
+        "docs/agent_harness/HUMAN_IN_THE_LOOP_POLICY.md"
+      ]
+    }
+  ]
+}

@@ -1,30 +1,38 @@
 # Working in this repository
 
-This is one Playbook with two user entrypoints, not two permanent Git branches.
-- Engineering use (new/existing real projects and experiments): `engineering/README.md`.
-- Product work (a process owner's full solution lifecycle): `product/README.md`.
-- Shared implementations and ownership: `shared/README.md` and `shared/ownership.json`.
-- Current work and acceptance: `docs/delivery/PLAN_RU.md`; current summary: `docs/vnext/STATUS.md`.
-- VPS verification and independent agents: `docs/delivery/VPS_ACCEPTANCE_RU.md`.
+At task start consult `shared/practices.json` (or `python tools/playbook.py practices`),
+select relevant procedures from actual task facts, and read only those sources.
+State the selection briefly. Skip unrelated practices; selection grants no new authority.
 
-Read only the relevant route. Existing Governed downstream contracts remain
-binding; Product is not a downgrade. Product work follows
-`docs/native/DEVELOPMENT_RU.md`; do not import the full Governed ritual merely
-because its source is in this repo. Preserve source paths, frozen evidence and
-unrelated changes. No main/master writes, rollout, account use, paid trials or
-external sends without applicable authority. A request to improve documentation
-is not approval of new permissions. Do not invent reviewer or pilot results.
+This is one engineering Playbook. Start with `README.md` and
+`engineering/README.md`; read only the references relevant to the task.
 
-Relevant offline checks: `python -m unittest discover -s tests/vnext -v`,
-`python tools/vnext_check.py --root .`, plus the existing affected Native/package
-or Governed tests. Use `distribution/native/sync_runtime.py --check` for bundled
-copies. Check explicit evidence, not test-count growth. No recursive reviewer.
+- Current scope, verification and unfinished work: `docs/STATUS.md`.
+- Commands and their outputs: `tools/README.md`.
+- Canonical implementations and verification map: `shared/README.md` and
+  `shared/workflows.json`. File ownership: `shared/ownership.json`.
+- Repository setup and checks: `engineering/SETUP.md`.
 
-## Delivery programme, September 20, 2026
+The owner retired the non-developer Product route on 2026-11-08. Its plans,
+onboarding and historical acceptance work are under `archive/`. Old delivery,
+vNext and Native pointers are not the active queue. Do not restart their pilots,
+publish packages, or install the retired plugin as part of ordinary work.
+Retained source paths and bundled copies are compatibility surfaces; see
+`archive/README.md` before moving them.
 
-The owner requested source implementation now; full tests, live model/browser runs
-and independent reviews will be performed later on the owner's VPS. Prepare runnable
-checks and regression tests, but keep their results pending until actually observed.
-Do not restart the completed vNext migration or treat merged PR #9 as the active task.
-Implementation of a procedure is not evidence of its success in real use. Follow the
-first unfinished delivery step; the plan's verification status is not self-approval.
+Existing downstream contracts, pinned methods and approvals remain binding.
+Read the target project's instructions before changing it. Keep the task bounded,
+implement, run relevant checks, and report observed results and remaining work.
+Do not import all formal controls into a small documentation task.
+
+Preserve frozen evidence, source paths and unrelated user changes. Work on a
+separate branch; no main/master writes, push, rollout, account use, paid calls
+or external sends without applicable authority. Documentation work grants no
+new permissions. Do not invent review, pilot or user-benefit results. No recursive
+reviewers; independent model/browser work remains NOT_RUN until observed.
+
+For navigation/entrypoint changes run `python tools/check_repository.py --root .`
+and the affected tests. For core changes use `python tools/verify_playbook.py --root .`
+and the relevant tests in `tests/`. Full offline checks are in `engineering/SETUP.md`.
+For retained package compatibility use `distribution/native/sync_runtime.py --check`
+and the explicitly documented archive checks. New primary documentation is English.

@@ -27,6 +27,7 @@ ENVIRONMENT_PILOT_TESTS = {
     ("test_test_first_pilot_toolchain.py", "test_runner_requires_one_terminal_approval_decision"):
         ("bash",),
 }
+HISTORICAL_REQUIREMENTS = {'pinned_codex', 'saved_auth', 'frozen_host'}
 
 
 def _missing_prerequisites(requirements: tuple[str, ...]) -> list[str]:
@@ -62,11 +63,14 @@ def _missing_prerequisites(requirements: tuple[str, ...]) -> list[str]:
 
 
 def pytest_addoption(parser: pytest.Parser) -> None:
+    parser.addoption('--test-track', choices=('current', 'historical', 'all'), default='current',
+                     help='Current code regressions (default), frozen-host probes, or both. Deselection is reported.')
     parser.addoption("--strict-environment-pilots", action="store_true", default=False,
                      help="Fail collection when a selected historical host probe lacks prerequisites.")
 
 
 def pytest_configure(config: pytest.Config) -> None:
+    config.addinivalue_line('markers', 'historical_environment: exact frozen-host identity or saved-login probe')
     config.addinivalue_line(
         "markers",
         "environment_pilot: requires the frozen local Codex and sandbox toolchain",
@@ -76,14 +80,33 @@ def pytest_configure(config: pytest.Config) -> None:
     os.environ["PYTHONPATH"] = os.pathsep.join(dict.fromkeys([*required, *inherited]))
 
 
-def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
+def select_track(config: pytest.Config, items: list[pytest.Item]) -> None:
     marker = pytest.mark.environment_pilot
+    selected, deselected = [], []
+    track = config.getoption('test_track')
     for item in items:
         filename = Path(str(item.fspath)).name
         requirements = ENVIRONMENT_PILOT_TESTS.get((filename, getattr(item, "originalname", None) or item.name))
+        historical = bool(set(requirements or ()) & HISTORICAL_REQUIREMENTS)
+        if requirements:
+            item.add_marker(marker)
+        if historical:
+            item.add_marker(pytest.mark.historical_environment)
+        if (track == 'current' and historical) or (track == 'historical' and not historical):
+            deselected.append(item)
+        else:
+            selected.append(item)
+    if deselected:
+        config.hook.pytest_deselected(items=deselected)
+        items[:] = selected
+
+
+def check_prerequisites(config: pytest.Config, items: list[pytest.Item]) -> None:
+    for item in items:
+        requirements = ENVIRONMENT_PILOT_TESTS.get((Path(str(item.fspath)).name,
+                                                   getattr(item, 'originalname', None) or item.name))
         if requirements is None:
             continue
-        item.add_marker(marker)
         missing = _missing_prerequisites(requirements)
         if missing:
             if config.getoption("strict_environment_pilots"):
@@ -96,3 +119,10 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
                     )
                 )
             )
+
+
+@pytest.hookimpl(hookwrapper=True, tryfirst=True)
+def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]):
+    select_track(config, items)
+    yield  # pytest applies -k/-m before any host/account prerequisite is probed
+    check_prerequisites(config, items)

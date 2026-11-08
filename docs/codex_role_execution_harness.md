@@ -41,9 +41,10 @@ The implementation intentionally adopts only four architectural disciplines:
 It does not adopt Cordis, an everything-is-a-plugin runtime, a database, a Web UI,
 a provider marketplace, a job system, or a generic tool platform.
 
-## Native delivery
+## Retired Native compatibility
 
-The Native package now includes this same engine, enabled automatically for a
+The retired Native package retains this same engine for historical reproduction.
+Its former route enabled the engine automatically for a
 focused review of code changes. `--profile native --request PATH` accepts a compact
 review brief without governed task/feature registries. Model and reasoning inherit
 the host unless explicitly supplied. Plain project folders need no Git commit;

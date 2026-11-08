@@ -1,6 +1,6 @@
 ---
 name: playbook-browser-check
-description: Verify an authorized running UI and its observable behavior, optionally using an already available agent-browser CLI. Use explicitly for a browser check; do not replace a working host browser or install software automatically.
+description: Verify an authorized running UI when a task changes rendered behavior or user interaction. Use an available browser; skip backend-only and prose-only changes. Do not install software automatically.
 ---
 
 # Check the real interface

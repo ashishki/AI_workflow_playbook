@@ -1,0 +1,27 @@
+name: Retired package compatibility (manual)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  compatibility:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.12'
+      - name: Check retained source contracts and copies
+        run: |
+          python tools/vnext_check.py --root . --archive
+          python distribution/native/sync_runtime.py --check
+      - name: Run offline compatibility regressions (no published artifacts)
+        run: |
+          python -m unittest discover -s tests/vnext -v
+          python -m unittest discover -s distribution/native -p 'test_*.py' -v
+          python -m unittest discover -s distribution/desktop -p 'test_*.py' -v

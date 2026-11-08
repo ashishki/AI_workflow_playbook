@@ -23,3 +23,6 @@ reports/delivery/2026-10-09-live-models/** -text
 reports/delivery/2026-10-09-live-models/evidence/**/*.txt -whitespace
 reports/delivery/2026-10-09-live-models/evidence/**/*.log -whitespace
 reports/delivery/2026-10-09-live-models/outputs/**/.playbook-artifacts/**/*.log -whitespace
+
+# Original documentation snapshots and hashes are immutable historical bytes.
+archive/2026-11-08-consolidation/** -text -whitespace

@@ -17,6 +17,11 @@ from dataclasses import dataclass
 from pathlib import Path
 
 try:
+    from . import practice_library
+except ImportError:
+    import practice_library
+
+try:
     import planning_depth as planning_depth_rules
 except ImportError:  # pragma: no cover
     planning_depth_rules = None  # type: ignore[assignment]
@@ -1058,6 +1063,7 @@ Last updated: {{DATE}}
 
 
 def add_common_files(args: argparse.Namespace, target: Path, replacements: dict[str, str], result: CopyResult) -> None:
+    copy_file("templates/AGENTS.md", target / "AGENTS.md", replacements, args.force, args.dry_run, result)
     copy_file("templates/PROJECT_BRIEF.md", target / "docs/PROJECT_BRIEF.md", replacements, args.force, args.dry_run, result)
     copy_file("templates/TASKS.md", target / "docs/tasks.md", replacements, args.force, args.dry_run, result)
     copy_file("templates/FEATURE_DESIGN.md", target / "templates/FEATURE_DESIGN.md", replacements, args.force, args.dry_run, result)
@@ -1817,6 +1823,10 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
+    return initialize(args)
+
+
+def initialize(args: argparse.Namespace) -> int:
     if args.answers_file:
         answers = json.loads(Path(args.answers_file).read_text(encoding="utf-8"))
         for attr in ("operational_pain", "current_workaround", "first_proof_metric"):
@@ -1839,6 +1849,9 @@ def main(argv: list[str] | None = None) -> int:
     args.planning_depth = resolved_planning_depth
     today = dt.date.today().isoformat()
     replacements = {
+        "PRACTICE_ROUTING": ("\n<!-- playbook:begin -->\n"
+                             + (PLAYBOOK_ROOT / "templates/PLAYBOOK_CONNECTION.md").read_text().rstrip()
+                             + "\n<!-- playbook:end -->\n"),
         "PROJECT_NAME": project_name,
         "MODE": mode,
         "DATE": today,
@@ -1874,6 +1887,11 @@ def main(argv: list[str] | None = None) -> int:
         if mode == "strict":
             args.with_cost_architecture = True
     add_optional_files(args, target, replacements, result)
+    # Existing host instructions are preserved. New projects get the same
+    # condition-based practice guide in either host, without global skill setup.
+    copy_file("templates/CLAUDE.md", target / "CLAUDE.md", replacements, args.force, args.dry_run, result)
+    for relative, content in practice_library.payload(PLAYBOOK_ROOT).items():
+        write_text_file(target / relative, content, force=args.force, dry_run=args.dry_run, result=result)
     add_rag_eval_files(args, target, replacements, result)
     add_feature_design_scaffold(args, target, replacements, result)
     project_verification_text = project_verification_config(verify_argvs)
@@ -1932,6 +1950,8 @@ def main(argv: list[str] | None = None) -> int:
         print(f"  create: {path}")
     for path in result.skipped:
         print(f"  skip existing: {path}")
+    if any(path.name in {"AGENTS.md", "CLAUDE.md"} for path in result.skipped):
+        print("init_playbook_project: existing host instructions preserved; connect docs/PLAYBOOK_GUIDE.md in those instructions to enable task-based practice selection.")
     for message in hook_messages:
         print(f"  hooks: {message}")
     if args.planning_depth in {"compact_design", "designed_slices"}:

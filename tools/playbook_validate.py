@@ -369,7 +369,10 @@ def parse_list_item(line: str) -> str | None:
     return None
 
 
-def parse_task_blocks(path: Path) -> list[TaskBlock]:
+def parse_task_blocks(path: Path, *, heading_pattern: re.Pattern | None = None) -> list[TaskBlock]:
+    # Read-only consumers may understand older task headings. Validation keeps
+    # its canonical grammar unless the caller explicitly supplies an adapter.
+    heading_pattern = TASK_HEADING_RE if heading_pattern is None else heading_pattern
     text = path.read_text(encoding="utf-8", errors="replace")
     lines = text.splitlines()
     tasks: list[TaskBlock] = []
@@ -386,7 +389,7 @@ def parse_task_blocks(path: Path) -> list[TaskBlock]:
             multiline_field = None
             multiline_indent = None
             continue
-        heading = TASK_HEADING_RE.match(line)
+        heading = heading_pattern.match(line)
         if heading:
             current = TaskBlock(
                 task_id=heading.group(1).strip(),

@@ -2,7 +2,9 @@
 
 ## Project Mode
 
-Mode: Lean
+Mode: {{MODE}}
+
+{{PRACTICE_ROUTING}}
 
 ## Working Rules
 

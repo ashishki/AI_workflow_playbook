@@ -43,8 +43,8 @@ jobs:
           python -m pip check
           python -c "import ai_workflow_harness_lab; import pytest; import jsonschema"
 
-      - name: Run tests
-        run: python -m pytest -q -ra
+      - name: Check active navigation, practice wiring and preserved sources
+        run: python tools/check_repository.py --root .
 
       - name: Canonical playbook verification
         run: python tools/verify_playbook.py --root .
