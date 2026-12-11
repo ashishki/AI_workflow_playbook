@@ -17,6 +17,7 @@ and optional tools have their own prerequisites.
 | `python3 tools/playbook.py rollback --root TARGET --transaction ID` | Plans restoration of recorded before/after images; add `--apply` | Recoverable reversal, refusing subsequent edits |
 | `python3 tools/playbook.py status --root TARGET` | Reads Git, connection, tasks, dependencies and check records | Next actions; `--json` emits structured metadata |
 | `python3 tools/playbook.py verify --root TARGET` | Executes TARGET's existing verifier and declared checks | Original exit code and `.playbook-artifacts/project_verification.json` |
+| `python3 tools/playbook.py maintainability --root TARGET --base REF` | Check new issues across commits and working changes | JSON findings and review status |
 | `python3 tools/playbook.py handoff --root TARGET` | Prints the same factual snapshot for the next session | Markdown to stdout; `--output FILE` creates a new file exclusively |
 
 Use the [initialization example](../engineering/README.md#start-a-project) with
@@ -102,9 +103,11 @@ on the selected working directory; supply paths for the target project.
 python3 tools/check_maintainability.py --root . --task T01
 ```
 
-This reports measurable advisory/stop-ship signals such as changed file count,
-change-budget overflow, forbidden-file drift, and approved-slice scope drift. It
-does not emit an aggregate maintainability score.
+The task-only form checks local edits against HEAD. Pass `--base REF` for a
+branch. [Maintainability checks](../docs/maintainability.md) cover scope,
+budgets, suppressions, lost test coverage signals, verification changes and optional
+Python import cycles, deptry and Vulture. Use `playbook.py verify --base REF`
+to keep the project checks and write a separate maintainability report.
 
 ### Build a Manifest
 

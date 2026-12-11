@@ -11,8 +11,9 @@ import subprocess
 import sys
 
 try:
-    from . import practice_library, project_connection, playbook_validate
+    from . import check_maintainability, practice_library, project_connection, playbook_validate
 except ImportError:
+    import check_maintainability
     import practice_library
     import project_connection
     import playbook_validate
@@ -198,6 +199,8 @@ def render_handoff(snapshot: dict) -> str:
 
 def main(argv: list[str] | None = None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
+    if argv and argv[0] == 'maintainability':
+        return check_maintainability.main(argv[1:])
     if argv and argv[0] == 'init':
         try:
             print(json.dumps(project_connection.initialize(SOURCE, argv[1:]), indent=2))
@@ -207,6 +210,7 @@ def main(argv: list[str] | None = None) -> int:
             return 2
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest='command', required=True)
+    sub.add_parser('maintainability', help='Compare a Git change to --base REF. See maintainability --help.')
     sub.add_parser('init', help='Create a scaffold (default lean-core); init --help lists existing options.')
     practices = sub.add_parser('practices', help='Show conditions or load selected procedures from the pinned source.')
     practices.add_argument('--show', help='Show one practice and its canonical source paths.')
@@ -228,6 +232,8 @@ def main(argv: list[str] | None = None) -> int:
     ):
         child = sub.add_parser(command, help=help_text, description=help_text)
         child.add_argument('--root', type=Path, default=Path('.'), help='Target project directory.')
+        if command == 'verify':
+            check_maintainability.add_options(child)
         if command == 'status':
             child.add_argument('--json', action='store_true', help='Emit structured snapshot metadata.')
         if command == 'handoff':
@@ -258,8 +264,15 @@ def main(argv: list[str] | None = None) -> int:
             if not verifier.is_file() or not config.is_file():
                 raise ValueError('No configured project verifier. Use the project\'s existing checks; '
                                  'for Playbook source use tools/verify_playbook.py.')
-            return subprocess.run([sys.executable, str(verifier), '--root', str(root)],
-                                  cwd=root, check=False).returncode
+            if args.base is None and (args.tool or args.python_root or args.task):
+                parser.error('verify requires --base REF when requesting maintainability checks.')
+            project_exit = subprocess.run([sys.executable, str(verifier), '--root', str(root)],
+                                          cwd=root, check=False).returncode
+            if args.base is None:
+                return project_exit
+            report = project_file(root, '.playbook-artifacts/maintainability.json')
+            review_exit = check_maintainability.run_check(args, str(report))
+            return project_exit or review_exit
         snapshot = inspect_project(root)
         content = (json.dumps(snapshot, indent=2, ensure_ascii=False) + '\n'
                    if args.command == 'status' and args.json else render_handoff(snapshot))

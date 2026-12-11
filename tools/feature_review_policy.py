@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 from typing import Any
 
@@ -56,7 +57,7 @@ def maintainability_required(
     reasons: list[str] = []
     if str(design.get("risk_level", "medium")) in {"medium", "high", "critical"}:
         reasons.append("medium/high/critical risk")
-    if maintainability_report and maintainability_report.get("status") in {"advisory", "stop_ship"}:
+    if maintainability_report and maintainability_report.get("status") in {"advisory", "review_required", "stop_ship"}:
         reasons.append("maintainability checker produced signals")
     for finding in scope_findings or []:
         check_id = str(finding.get("check_id", ""))
@@ -107,7 +108,11 @@ def report(
         role = item["role"]
         if item.get("phase") == "slice" and item.get("slice_id"):
             item["prompt_path"] = f".playbook-artifacts/prompts/{feature_id}/{item['slice_id']}_{role}.md"
-            item["report_path"] = f".playbook-artifacts/reports/{feature_id}/{item['slice_id']}_{role}.md"
+            key = (maintainability_report or {}).get("review_key") if role == MAINTAINABILITY_REVIEW_ROLE else None
+            if key and not re.fullmatch(r"[0-9a-f]{64}", str(key)):
+                raise ValueError("Invalid maintainability review key. Run the slice check again.")
+            suffix = f"_{key}" if key else ""
+            item["report_path"] = f".playbook-artifacts/reports/{feature_id}/{item['slice_id']}_{role}{suffix}.md"
         else:
             item["prompt_path"] = f".playbook-artifacts/prompts/{feature_id}/{role}.md"
             item["report_path"] = f".playbook-artifacts/reports/{feature_id}/{role}.md"

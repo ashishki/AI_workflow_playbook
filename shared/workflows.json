@@ -56,6 +56,28 @@
       ]
     },
     {
+      "id": "maintainability",
+      "guides": ["docs/maintainability.md", "tools/README.md"],
+      "implementation": [
+        "tools/playbook.py",
+        "tools/check_maintainability.py",
+        "tools/git_changes.py",
+        "tools/python_maintainability.py",
+        "tools/import_cycles.py",
+        "tools/dependency_checks.py",
+        "tools/feature_workflow.py",
+        "tools/feature_review_policy.py"
+      ],
+      "verification": [
+        "tests/integration/test_maintainability_cli.py",
+        "tests/unit/test_maintainability_check.py",
+        "tests/unit/test_python_maintainability.py",
+        "tests/unit/test_import_cycles.py",
+        "tests/unit/test_dependency_checks.py",
+        "tests/unit/test_feature_workflow.py"
+      ]
+    },
+    {
       "id": "handoff",
       "guides": [
         "engineering/README.md",

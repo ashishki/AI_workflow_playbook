@@ -50,6 +50,11 @@ SIMP-5  Duplicate logic — three or more near-identical blocks where one
 SIMP-6  Untestable boilerplate — error-handling fallbacks for cases
         that can't happen, defensive checks at internal boundaries
 SIMP-7  Stale TODOs / commented-out code that survived prior commits
+SIMP-8  Workarounds justified only by comments. Trace the referenced behavior,
+        preserve external constraints and public contracts, and name the
+        regression test or interface change that would enforce the invariant.
+        Route behavior-changing fixes to a separate task. When the same failure
+        recurs across two changes, record both examples and a prevention decision.
 
 For each candidate finding, you must answer:
 

@@ -633,3 +633,96 @@ def test_legacy_only_verification_is_not_passing_evidence(tmp_path: Path) -> Non
     slice_result = json.loads((tmp_path / ".playbook-artifacts/workflows/F01/slices/F01-S1/slice_result.json").read_text(encoding="utf-8"))
     assert slice_result["status"] == "verification_failed"
     assert slice_result["zero_real_required_structured_checks"] is True
+
+
+def test_committed_suppression_blocks_slice_despite_passing_tests(tmp_path: Path) -> None:
+    init_repo(tmp_path)
+    write_base_project(tmp_path, high_risk=False)
+    write_design(tmp_path, risk="low")
+    commit_all(tmp_path)
+    plan_and_select(tmp_path)
+    args = ["--task", "T14", "--feature-id", "F01", "--slice-id", "F01-S1"]
+    assert run_workflow(tmp_path, "start", *args).returncode == 0
+    path = tmp_path / "app/corrections.py"
+    path.write_text("def correction_smoke():\n    return 'slice'  # type: ignore\n")
+    subprocess.run(["git", "commit", "-qm", "slice", "--", "app/corrections.py"], cwd=tmp_path, check=True)
+    artifacts = tmp_path / ".playbook-artifacts/workflows/F01/slices/F01-S1"
+
+    result = run_workflow(tmp_path, "check", *args)
+    assert result.returncode == 1
+    record = json.loads((artifacts / "slice_result.json").read_text())
+    assert record["status"] == "verification_failed"
+    assert record["verification"][0]["exit_code"] == 0
+    report = record["maintainability"]
+    assert report["base_commit"] == json.loads((artifacts / "start.json").read_text())["base_commit"]
+    assert report["changed_files"] == ["app/corrections.py"]
+    assert report["line_delta"] == 2
+    assert report["signals"][0]["check_id"] == "MAINTAINABILITY_BLANKET_SUPPRESSION"
+
+
+def test_review_of_new_risk_is_bound_to_the_slice_diff(tmp_path: Path) -> None:
+    init_repo(tmp_path)
+    write_base_project(tmp_path, high_risk=False)
+    write_design(tmp_path, risk="low")
+    commit_all(tmp_path)
+    plan_and_select(tmp_path)
+    args = ["--task", "T14", "--feature-id", "F01", "--slice-id", "F01-S1"]
+    assert run_workflow(tmp_path, "start", *args).returncode == 0
+    source = tmp_path / "app/corrections.py"
+    source.write_text("def correction_smoke():\n    return 'slice'  # noqa: E501\n")
+    folder = tmp_path / ".playbook-artifacts/reports/F01"
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "F01-S1_slice_review.md").write_text("SLICE_REVIEW: PASS\n")
+    (folder / "F01-S1_maintainability_review.md").write_text("MAINTAINABILITY_REVIEW: PASS\n")
+    record = tmp_path / ".playbook-artifacts/workflows/F01/slices/F01-S1/slice_result.json"
+    assert run_workflow(tmp_path, "check", *args).returncode == 1
+    first = json.loads(record.read_text())
+    assert first["status"] == "review_required"
+    assert first["maintainability_status"] == "review_required"
+    review = first["required_reviews"][-1]
+    assert review["role"] == "maintainability_review"
+    prompt = (tmp_path / review["prompt_path"]).read_text()
+    assert first["base_commit"] in prompt
+    assert "maintainability.json" in prompt and "MAINTAINABILITY_SCOPED_SUPPRESSION" in prompt
+    preview = run_workflow(tmp_path, "review", *args, "--role", "maintainability_review")
+    assert preview.returncode == 0 and review["report_path"] in preview.stdout
+    (tmp_path / review["report_path"]).write_text("MAINTAINABILITY_REVIEW: PASS\n")
+    source.write_text("def correction_smoke():\n    return 'base'  # noqa: E501\n")
+    assert run_workflow(tmp_path, "check", *args).returncode == 1
+    revised = json.loads(record.read_text())["required_reviews"][-1]
+    assert revised["report_path"] != review["report_path"]
+    (tmp_path / revised["report_path"]).write_text("MAINTAINABILITY_REVIEW: PASS\n")
+    assert run_workflow(tmp_path, "check", *args).returncode == 0
+
+
+def test_review_preserves_slice_budget_when_task_budget_is_larger(tmp_path: Path) -> None:
+    init_repo(tmp_path)
+    write_base_project(tmp_path, high_risk=False)
+    write_design(tmp_path, risk="low")
+    task = tmp_path / "docs/tasks.md"
+    task.write_text(task.read_text().replace("lines<=120", "lines<=300"))
+    commit_all(tmp_path)
+    plan_and_select(tmp_path)
+    args = ["--task", "T14", "--feature-id", "F01", "--slice-id", "F01-S1"]
+    assert run_workflow(tmp_path, "start", *args).returncode == 0
+    source = tmp_path / "app/corrections.py"
+    source.write_text(source.read_text() + "\n" * 130)
+    assert run_workflow(tmp_path, "check", *args).returncode == 1
+    preview = run_workflow(tmp_path, "review", *args, "--role", "maintainability_review")
+    assert preview.returncode == 0 and "maintainability_review" in preview.stdout
+
+
+def test_manifest_hashes_literal_git_names(tmp_path: Path) -> None:
+    init_repo(tmp_path)
+    (tmp_path / "app").mkdir()
+    source = tmp_path / "app/foo#bar.py"
+    source.write_text("x = 1")
+    commit_all(tmp_path)
+    base = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=tmp_path, text=True).strip()
+    source.write_text("x = 2")
+    changes = feature_workflow.slice_changes(tmp_path, base, "F01")
+    manifest = feature_workflow.post_state_manifest(tmp_path, "F01", "S01", changes)
+    assert manifest["files"][0]["state"] == "present"
+    assert feature_workflow.manifest_files_current(tmp_path, manifest)[0]
+    source.write_text("x = 3")
+    assert not feature_workflow.manifest_files_current(tmp_path, manifest)[0]

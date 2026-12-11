@@ -1,6 +1,6 @@
 # Current scope and evidence
 
-Updated: 2026-11-08. One engineering Playbook for starting or connecting a
+Updated: 2026-12-11. One engineering Playbook for starting or connecting a
 project, implementing a change, checking it and handing state to the next session.
 
 ## Implemented
@@ -15,9 +15,12 @@ parser. It now supports:
   and concrete next actions in status/handoff.
 - Eighteen practice conditions, with three base procedure documents and optional
   loading from a source pin. The base export is 5 files/about 37 KB, compared with
-  42 files/about 217 KB for the full library.
+  44 files/about 226 KB for the full library.
 - Commit/content provenance, owned-file updates, conflict detection and rollback
   of completed or interrupted local transactions.
+- [Maintainability checks](maintainability.md) for Git changes from a known
+  base, integrated with slice reviews and available through `verify --base`.
+  Optional Python checks compare imports, dependency usage and dead code.
 - A [complete runnable example](../examples/engineering/README.md) and five
   [selection scenarios](../evals/practice_selection/README.md) using Harness Lab.
 

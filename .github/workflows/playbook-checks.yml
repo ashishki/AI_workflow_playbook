@@ -46,6 +46,20 @@ jobs:
       - name: Check active navigation, practice wiring and preserved sources
         run: python tools/check_repository.py --root .
 
+      - name: Check new maintainability risks in the pull request
+        if: github.event_name == 'pull_request'
+        env:
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          result=0
+          python tools/playbook.py maintainability --base "$PR_BASE" --python-root tools || result=$?
+          if [ "$result" = 3 ]; then
+            echo "::warning::Independent maintainability review requested. Inspect the findings above."
+            echo "Independent review requested. Inspect the maintainability step before merging." >> "$GITHUB_STEP_SUMMARY"
+          else
+            exit "$result"
+          fi
+
       - name: Canonical playbook verification
         run: python tools/verify_playbook.py --root .
 
