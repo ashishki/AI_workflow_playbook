@@ -48,9 +48,8 @@ jobs:
 
       - name: Check new maintainability risks in the pull request
         if: github.event_name == 'pull_request'
-        env:
-          PR_BASE: ${{ github.event.pull_request.base.sha }}
         run: |
+          PR_BASE=$(python -c 'import json,sys; print(json.load(sys.stdin)["pull_request"]["base"]["sha"])' < "$GITHUB_EVENT_PATH")
           result=0
           python tools/playbook.py maintainability --base "$PR_BASE" --python-root tools || result=$?
           if [ "$result" = 3 ]; then
