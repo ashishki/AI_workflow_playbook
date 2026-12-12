@@ -78,7 +78,7 @@ Acceptance-Criteria:
     test: "{{test path}}::test_writes_cost_telemetry_entry"
   - id: AC-2
     description: "The cost rollup command passes against the generated telemetry fixture."
-    test: "python3 tools/cost_rollup.py --input {{fixture path}} --output reports/ai_cost_rollup.md --strict --require-file"
+    test: "python3 tools/cost_rollup.py --input {{fixture path}} --output .playbook-artifacts/ai_cost_rollup.md --strict --require-file"
   - id: AC-3
     description: "The adapter blocks or requests approval when max-run-cost is exceeded."
     test: "{{test path}}::test_budget_threshold_requires_approval"

@@ -18,7 +18,7 @@ Output: 3 artifacts (see below).
 - docs/COST_BUDGET.md if present, or inline Lean budget notes
 - docs/ai_cost_architecture.md if present
 - docs/router_eval.md if present
-- reports/ai_cost_rollup.md if present
+- `.playbook-artifacts/ai_cost_rollup.md` if present, or the existing project’s configured path such as `reports/ai_cost_rollup.md`
 - docs/external_skill_security_policy.md if present
 - docs/security/skills/**/TRUST_RECORD.md if present
 - runtime verification record when the task declares `Runtime-Verification: required`

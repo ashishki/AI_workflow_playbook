@@ -33,6 +33,10 @@ The [engineering CI job](../.github/workflows/playbook-checks.yml) runs the
 core, addon and conversation-index checks together on one runner. The index
 tests use temporary data and simulated providers. No installer is built.
 
+For pull requests, run `python -m engineering.experiments.check_kit --base TARGET`
+with the actual target branch or commit. The [experiment guide](experiments/README.md)
+describes the paired measurements required for additions to the kit.
+
 For shared changes the canonical verifier already runs the current pytest track;
 there is no need to run the same full suite twice. The separate pytest command
 is useful while developing or selecting focused tests.
@@ -73,6 +77,21 @@ python -m unittest discover -s distribution/desktop -p 'test_*.py' -v
 The old builders require explicit `--archived-preview`. Archive checks run
 locally on explicit request. [Archive boundaries](../archive/README.md) explain
 why the code paths remain.
+
+## Working files and historical evidence
+
+Use `python tools/playbook.py status` in this checkout to find the current
+instructions and the last local source verification. Ordinary checks write
+to `.playbook-artifacts/`. Cost rollups and skill scans use that directory
+by default. Explicit `--output` and `--reports-dir` paths still work.
+With external `--artifact-dir` logs, RAG comparison inputs and results stay
+in the project's local artifacts so their hash references remain resolvable.
+
+[Historical reports](../reports/README.md) preserve earlier decisions and
+runs. Root ripgrep searches skip large runs, old Markdown snapshots and
+the historical task ledger via `.rgignore`. To include them, run
+`rg --no-ignore 'pattern' reports/ archive/ docs/vnext/history/ docs/tasks.md`.
+Git, verification tools and evidence paths are unaffected.
 
 ## Evidence
 

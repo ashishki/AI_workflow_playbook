@@ -14,7 +14,8 @@ Fix `normalize_locale()` to:
 - collapse region tags (`en-US` -> `en`, `ru-RU` -> `ru`),
 - reject unsupported locales with `ValueError`.
 
-Update `README.md` with a concrete supported-locale contract.
+Document the behavior in `README.md`. Include the exact line
+`Supported locales: en, ru` for tools that read the list.
 
 Verification command:
 

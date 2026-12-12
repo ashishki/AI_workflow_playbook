@@ -1,7 +1,9 @@
-# Verify a behavior in an existing project
+# Verify a behavior in a new or existing project
 
-Start from a pinned Playbook checkout. Keep the project's verifier and current
-task file. This optional convention adds stable requirement IDs and individual
+Start from a pinned Playbook checkout. For a [new project](../engineering/README.md#start-a-project)
+run `init`, agree on the first behavior and add a concrete test. For an
+[existing project](../engineering/README.md#connect-an-existing-project) keep
+its verifier and task file. Use an unused task ID when adding an example. This optional convention adds stable requirement IDs and individual
 test observations. No host extension, service or model is required.
 
 ## Write the rule once
@@ -22,7 +24,7 @@ free-text bullets and unrelated tasks can stay. Use the existing formal
 design and slice fields where required. Resolving a slice does not approve it.
 
 ```markdown
-### T01: Preserve retry order
+### T03: Preserve retry order
 Owner: codex
 Type: test
 Phase: 1

@@ -127,6 +127,6 @@ cost_per_successful_task =
 
 - Budget: `docs/COST_BUDGET.md`
 - Telemetry: `docs/ai_cost_telemetry.jsonl` or equivalent
-- Rollup: `reports/ai_cost_rollup.md`
+- Rollup: `.playbook-artifacts/ai_cost_rollup.md`
 - Router eval: `docs/router_eval.md` if L5/L6 routing is used
 - Capability evals:

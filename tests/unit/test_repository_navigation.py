@@ -24,9 +24,10 @@ def test_links_check_files_fragments_and_escape(tmp_path: Path) -> None:
 def test_workflow_map_cannot_drop_core_scenario_or_reference_missing_implementation() -> None:
     data = json.loads((ROOT / 'shared/workflows.json').read_text())
     assert checker.check_workflows(ROOT, data) == []
-    bad = copy.deepcopy(data)
-    bad['workflows'] = [entry for entry in bad['workflows'] if entry['id'] != 'verify']
-    assert checker.check_workflows(ROOT, bad)
+    for scenario in ('verify', 'spec', 'maintainability'):
+        bad = copy.deepcopy(data)
+        bad['workflows'] = [entry for entry in bad['workflows'] if entry['id'] != scenario]
+        assert checker.check_workflows(ROOT, bad)
     bad = copy.deepcopy(data)
     bad['workflows'][0]['implementation'] = ['tools/missing.py']
     assert checker.check_workflows(ROOT, bad)

@@ -13,6 +13,8 @@
         "tools/init_playbook_project.py",
         "templates/AGENTS.md",
         "templates/TASKS.md",
+        "templates/TASKS_LEAN.md",
+        "templates/verify_project.py",
         "tools/project_connection.py",
         "templates/PLAYBOOK_CONNECTION.md"
       ],
@@ -48,6 +50,7 @@
         "tools/playbook.py",
         "tools/init_playbook_project.py",
         "tools/playbook_validate.py",
+        "templates/verify_project.py",
         "schemas/project_verification_result.schema.json"
       ],
       "verification": [
@@ -258,7 +261,8 @@
         "examples/engineering/demo.py"
       ],
       "verification": [
-        "tests/integration/test_playbook_cli.py"
+        "tests/integration/test_playbook_cli.py",
+        "tests/integration/test_spec_cli.py"
       ]
     }
   ]

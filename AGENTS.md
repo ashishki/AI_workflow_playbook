@@ -13,6 +13,10 @@ This is one engineering Playbook. Start with `README.md` and
   `shared/workflows.json`. File ownership: `shared/ownership.json`.
 - Repository setup and checks: `engineering/SETUP.md`.
 
+Before adding a document, practice or tool to the kit, follow
+`engineering/experiments/README.md`. Name its consumer and demonstrate a
+measurable gain on disposable fixtures without weakening existing checks.
+
 The owner retired the non-developer Product route on 2026-11-08. Its plans,
 onboarding and historical acceptance work are under `archive/`. Old delivery,
 vNext and Native pointers are not the active queue. Do not restart their pilots,

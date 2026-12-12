@@ -9,14 +9,11 @@ import sys
 SOURCE = Path(__file__).resolve().parents[2]
 
 
-def run(target: Path) -> dict:
-    target.mkdir(parents=True, exist_ok=False)
-    (target / 'docs').mkdir()
-    (target / 'AGENTS.md').write_text('# Invoice example\nUse the current task and unittest checks.\n')
-    task = ('## T01: Deduplicate retried invoice requests\nStatus: in_progress\n'
-            'Verification: python -m unittest -v\n')
-    (target / 'docs/tasks.md').write_text(task)
-    (target / 'invoices.py').write_text('def unique_requests(values):\n    return list(values)\n')
+CHECK = json.dumps(['{python}', '-m', 'unittest', '-v'])
+FIX = 'def unique_requests(values):\n    return list(dict.fromkeys(values))\n'
+
+
+def write_tests(target: Path) -> None:
     (target / 'test_invoices.py').write_text(
         'import unittest\nfrom invoices import unique_requests\n\n'
         'class RetryTests(unittest.TestCase):\n'
@@ -25,12 +22,33 @@ def run(target: Path) -> dict:
         '    def test_empty_input(self):\n'
         '        self.assertEqual(unique_requests([]), [])\n')
 
+
+def new_project(target: Path) -> dict:
+    """Start from an empty directory and leave owner review pending."""
+    target.mkdir(parents=True, exist_ok=False)
+    subprocess.run([sys.executable, str(SOURCE / 'tools/playbook.py'), 'init', str(target),
+                    '--project-name', 'Invoice retries', '--operational-pain', 'A retry creates two invoices.',
+                    '--current-workaround', 'The operator removes duplicates manually.',
+                    '--first-proof-metric', 'Two requests with one key yield one invoice.',
+                    '--verify-argv', CHECK], stdout=subprocess.DEVNULL, check=True)
+    return {'kind': 'new_project_demo', 'model_execution': 'NOT_RUN', 'spec': spec_cycle(target, new=True)}
+
+
+def run(target: Path) -> dict:
+    target.mkdir(parents=True, exist_ok=False)
+    (target / 'docs').mkdir()
+    (target / 'AGENTS.md').write_text('# Invoice example\nUse the current task and unittest checks.\n')
+    task = ('## T01: Deduplicate retried invoice requests\nStatus: in_progress\n'
+            'Verification: python -m unittest -v\n')
+    (target / 'docs/tasks.md').write_text(task)
+    (target / 'invoices.py').write_text('def unique_requests(values):\n    return list(values)\n')
+    write_tests(target)
+
     def cli(*args):
         return subprocess.run([sys.executable, str(SOURCE / 'tools/playbook.py'), *map(str, args)],
                               capture_output=True, text=True, check=False)
 
-    init = cli('init', target, '--retrofit', '--apply', '--verify-argv',
-               json.dumps(['{python}', '-m', 'unittest', '-v']))
+    init = cli('init', target, '--retrofit', '--apply', '--verify-argv', CHECK)
     if init.returncode:
         raise RuntimeError(init.stderr)
     before = cli('verify', '--root', target)
@@ -38,7 +56,7 @@ def run(target: Path) -> dict:
         raise RuntimeError('Expected a real failing baseline: ' + before.stdout + before.stderr)
     evidence = target / '.playbook-artifacts/project_verification.json'
     baseline = evidence.read_text()
-    (target / 'invoices.py').write_text('def unique_requests(values):\n    return list(dict.fromkeys(values))\n')
+    (target / 'invoices.py').write_text(FIX)
     after = cli('verify', '--root', target)
     if after.returncode:
         raise RuntimeError('Fix did not pass: ' + after.stdout + after.stderr)
@@ -61,7 +79,7 @@ def run(target: Path) -> dict:
     return summary
 
 
-def spec_cycle(target: Path) -> dict:
+def spec_cycle(target: Path, *, new=False) -> dict:
     """Change an accepted behavior in the disposable invoice project."""
     def cli(*args, expected=0):
         proc = subprocess.run([sys.executable, str(SOURCE / 'tools/playbook.py'), *map(str, args),
@@ -77,7 +95,8 @@ def spec_cycle(target: Path) -> dict:
     source = target / 'invoices.py'
     tests = target / 'test_invoices.py'
     artifacts = target / '.playbook-artifacts'
-    original = source.read_text()
+    prefix = task.read_text() + '\n' if new else ''
+    task_id = 'T03' if new else 'T01'
     rules = [
         ('INV-01', 'Return each invoice key once', 'A, B, A gives A, B.', 'test_retry_is_one_invoice'),
         ('INV-02', 'Accept empty batches', 'An empty batch gives an empty list.', 'test_empty_input'),
@@ -89,10 +108,21 @@ def spec_cycle(target: Path) -> dict:
         cases = ''.join(f'  - id: {key}\n    description: {title}.\n'
                         f'    test: test_invoices.py::RetryTests::{method}\n    verify: project_verification\n'
                         for key, title, _, method in rules)
-        task.write_text('### T01: Deduplicate retried invoice requests\n'
+        task.write_text(prefix + f'### {task_id}: Deduplicate retried invoice requests\n'
                         f'Owner: codex\nType: test\nPhase: 1\nStatus: {status}\n'
                         'Objective: Retain one request per key.\nAcceptance-Criteria:\n' + cases +
                         'Files:\n  - invoices.py\nVerification: python -m unittest -v\n')
+
+    if new:
+        write_rules('in_progress')
+        write_tests(target)
+        source.write_text('def unique_requests(values):\n    return list(values)\n')
+        cli('spec', 'check')
+        cli('verify', '--spec', expected=1)
+        baseline = cli('spec', 'trace', '--json', expected=1)
+        (artifacts / 'first-failure.json').write_text(baseline)
+        if [row['observed'] for row in json.loads(baseline)['criteria']] != ['failed', 'passed']:
+            raise RuntimeError('Expected only the duplicate invoice case to fail')
 
     # A sorting implementation satisfies both original examples.
     source.write_text('def unique_requests(values):\n    return sorted(set(values))\n')
@@ -116,7 +146,7 @@ def spec_cycle(target: Path) -> dict:
     if outcomes != {'INV-01': 'passed', 'INV-02': 'passed', 'INV-03': 'failed'}:
         raise RuntimeError(f'Unexpected failure: {outcomes}')
 
-    source.write_text(original)
+    source.write_text(FIX)
     write_rules('complete')
     cli('verify', '--spec')
     (artifacts / 'order-fixed.json').write_text(cli('spec', 'trace', '--json'))
@@ -131,9 +161,10 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--output', required=True, type=Path, help='New directory; existing paths are refused.')
     parser.add_argument('--spec', action='store_true', help='Change the ordering rule and verify individual cases.')
+    parser.add_argument('--new', action='store_true', help='Start the spec example from a new project.')
     args = parser.parse_args()
     target = args.output.expanduser().resolve()
-    summary = run(target)
-    if args.spec:
+    summary = new_project(target) if args.new else run(target)
+    if args.spec and not args.new:
         summary['spec'] = spec_cycle(target)
     print(json.dumps(summary, indent=2))

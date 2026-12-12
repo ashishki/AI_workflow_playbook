@@ -61,6 +61,7 @@ def run_check(
     argv: list[str],
     *,
     required: bool = True,
+    expected_failure: str | None = None,
     cwd: Path | None = None,
 ) -> CheckResult:
     stdout_path = output_dir / f"{check_id}.stdout.txt"
@@ -75,41 +76,17 @@ def run_check(
     )
     stdout_path.write_text(result.stdout, encoding="utf-8")
     stderr_path.write_text(result.stderr, encoding="utf-8")
+    code = result.returncode
+    if expected_failure is not None:
+        # A missing interpreter, bad configuration or unrelated crash is not a successful negative case.
+        matched = any(line == expected_failure or line.startswith(expected_failure + ": ")
+                      for line in result.stdout.splitlines())
+        code = 0 if code == 1 and matched else 1
     return CheckResult(
         check_id=check_id,
         argv=argv,
         required=required,
-        exit_code=result.returncode,
-        stdout_artifact=str(stdout_path),
-        stderr_artifact=str(stderr_path),
-    )
-
-
-def run_expected_failure_check(
-    root: Path,
-    output_dir: Path,
-    check_id: str,
-    argv: list[str],
-    *,
-    cwd: Path | None = None,
-) -> CheckResult:
-    stdout_path = output_dir / f"{check_id}.stdout.txt"
-    stderr_path = output_dir / f"{check_id}.stderr.txt"
-    result = subprocess.run(
-        argv,
-        cwd=cwd or root,
-        text=True,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        check=False,
-    )
-    stdout_path.write_text(result.stdout, encoding="utf-8")
-    stderr_path.write_text(result.stderr, encoding="utf-8")
-    return CheckResult(
-        check_id=check_id,
-        argv=argv,
-        required=True,
-        exit_code=0 if result.returncode != 0 else 1,
+        exit_code=code,
         stdout_artifact=str(stdout_path),
         stderr_artifact=str(stderr_path),
     )
@@ -198,11 +175,7 @@ def generated_project_checks(root: Path, output_dir: Path) -> list[CheckResult]:
                     "tools/rag_eval_score.py",
                     "docs/retrieval_eval.md",
                 ]
-                stdout = ""
-                failures = []
-                for rel in unexpected:
-                    if (target / rel).exists():
-                        failures.append(rel)
+                failures = [rel for rel in unexpected if (target / rel).exists()]
                 stdout = "unexpected_artifacts=" + ",".join(failures) + "\n"
                 check_id = "generated_lean_core_artifact_matrix"
                 stdout_path = output_dir / f"{check_id}.stdout.txt"
@@ -223,14 +196,15 @@ def generated_project_checks(root: Path, output_dir: Path) -> list[CheckResult]:
                 executable = target / "hooks/guard_files.sh"
                 stdout_path = output_dir / "generated_strict_hook_install.stdout.txt"
                 stderr_path = output_dir / "generated_strict_hook_install.stderr.txt"
-                stdout_path.write_text(f"{executable} executable={bool(executable.stat().st_mode & 0o111)}\n", encoding="utf-8")
+                installed = executable.is_file() and bool(executable.stat().st_mode & 0o111)
+                stdout_path.write_text(f"{executable} executable={installed}\n", encoding="utf-8")
                 stderr_path.write_text("", encoding="utf-8")
                 checks.append(
                     CheckResult(
                         check_id="generated_strict_hook_install",
                         argv=["internal", "strict-hook-install"],
                         required=True,
-                        exit_code=0 if executable.exists() and executable.stat().st_mode & 0o111 else 1,
+                        exit_code=0 if installed else 1,
                         stdout_artifact=str(stdout_path),
                         stderr_artifact=str(stderr_path),
                     )
@@ -256,12 +230,13 @@ def generated_project_checks(root: Path, output_dir: Path) -> list[CheckResult]:
         checks.append(run_check(root, output_dir, "initializer_failing_project", init_failure_cmd))
         if checks[-1].exit_code == 0:
             checks.append(
-                run_expected_failure_check(
+                run_check(
                     root,
                     output_dir,
                     "generated_verify_failing_project",
                     [sys.executable, "tools/verify_project.py", "--root", "."],
                     cwd=failing_target,
+                    expected_failure="FAIL: project_verification exit=7",
                 )
             )
     return checks
@@ -348,7 +323,7 @@ def main(argv: list[str] | None = None) -> int:
         invalid_data["dataset"]["dataset_sha256"] = "f" * 64
         invalid_manifest.write_text(json.dumps(invalid_data, indent=2, sort_keys=True) + "\n", encoding="utf-8")
         checks.append(
-            run_expected_failure_check(
+            run_check(
                 root,
                 run_dir,
                 "rag_eval_invalid_hash_rejected",
@@ -360,54 +335,20 @@ def main(argv: list[str] | None = None) -> int:
                     "--manifest",
                     str(invalid_manifest),
                 ],
+                expected_failure="error: RAG_HASH_MISMATCH: dataset sha256 mismatch",
             )
         )
-    baseline_result = artifact_root / "rag-eval" / "verify_baseline_result.json"
-    candidate_result = artifact_root / "rag-eval" / "verify_candidate_result.json"
-    comparison_result = artifact_root / "rag-eval" / "verify_comparison.json"
-    comparison_report = root / "reports/rag_eval/verify_comparison.md"
-    checks.append(
-        run_check(
-            root,
-            run_dir,
-            "rag_eval_score_baseline",
-            [
-                sys.executable,
-                "tools/rag_eval_score.py",
-                "--root",
-                str(root),
-                "--manifest",
-                "tests/fixtures/rag_eval/valid/manifest.json",
-                "--observations",
-                "tests/fixtures/rag_eval/valid/baseline_observations.jsonl",
-                "--condition",
-                "lexical_baseline",
-                "--json",
-                str(baseline_result),
-            ],
-        )
-    )
-    checks.append(
-        run_check(
-            root,
-            run_dir,
-            "rag_eval_score_candidate",
-            [
-                sys.executable,
-                "tools/rag_eval_score.py",
-                "--root",
-                str(root),
-                "--manifest",
-                "tests/fixtures/rag_eval/valid/manifest.json",
-                "--observations",
-                "tests/fixtures/rag_eval/valid/candidate_observations.jsonl",
-                "--condition",
-                "production_candidate",
-                "--json",
-                str(candidate_result),
-            ],
-        )
-    )
+    # Comparison records require project-relative, hashable paths even with external logs.
+    rag_dir = artifact_root / "rag-eval"
+    if not rag_dir.resolve().is_relative_to(root):
+        rag_dir = root / ".playbook-artifacts" / "verification" / run_dir.name / "rag-eval"
+    for label, condition in (("baseline", "lexical_baseline"), ("candidate", "production_candidate")):
+        checks.append(run_check(root, run_dir, f"rag_eval_score_{label}", [
+            sys.executable, "tools/rag_eval_score.py", "--root", str(root),
+            "--manifest", "tests/fixtures/rag_eval/valid/manifest.json",
+            "--observations", f"tests/fixtures/rag_eval/valid/{label}_observations.jsonl",
+            "--condition", condition, "--json", str(rag_dir / f"verify_{label}_result.json"),
+        ]))
     checks.append(
         run_check(
             root,
@@ -419,15 +360,15 @@ def main(argv: list[str] | None = None) -> int:
                 "--root",
                 str(root),
                 "--baseline",
-                str(baseline_result),
+                str(rag_dir / "verify_baseline_result.json"),
                 "--candidate",
-                str(candidate_result),
+                str(rag_dir / "verify_candidate_result.json"),
                 "--manifest",
                 "tests/fixtures/rag_eval/valid/manifest.json",
                 "--json",
-                str(comparison_result),
+                str(rag_dir / "verify_comparison.json"),
                 "--report",
-                str(comparison_report),
+                str(rag_dir / "verify_comparison.md"),
             ],
         )
     )

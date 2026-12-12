@@ -25,6 +25,7 @@ def test_engineering_ci_covers_optional_tools_without_an_os_matrix() -> None:
             assert "matrix.os" not in path.read_text(encoding="utf-8"), path
     for command in (
         "python tools/verify_playbook.py --root .",
+        'python -m engineering.experiments.check_kit --base "$PR_BASE"',
         "python engineering/addons/bundle.py check",
         "python -m unittest discover -s engineering/addons",
         "python -m unittest discover -s engineering/conversation-index",

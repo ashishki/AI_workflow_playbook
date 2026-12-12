@@ -79,7 +79,8 @@ def prepare(output: Path) -> Path:
             dest = fixture / path
             dest.parent.mkdir(parents=True, exist_ok=True)
             dest.write_text(content)
-        connection.initialize(SOURCE, [str(fixture), '--retrofit', '--apply'])
+        # This suite checks offline procedure bytes, including both base practices.
+        connection.initialize(SOURCE, [str(fixture), '--retrofit', '--portable', '--apply'])
         prompt = output / (name + '.md')
         prompt.write_text(case['request'] + '\n\nRead the project instructions. Record actual checks, gaps and the next step in OBSERVATIONS.md.\n')
         tasks.append({'task_id': name, 'version': 'practice_selection.' + name + '.v1',

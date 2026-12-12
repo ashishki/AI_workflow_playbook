@@ -77,7 +77,8 @@ def check_workflows(root: Path, data: dict) -> list[str]:
     if any(not isinstance(i, str) for i in ids) or len(set(ids)) != len(ids):
         return ['Missing or duplicate workflow identity']
     errors = []
-    for required in ('init', 'status', 'verify', 'handoff', 'connect', 'update', 'rollback', 'practice_selection'):
+    for required in ('init', 'status', 'verify', 'spec', 'maintainability', 'handoff',
+                     'connect', 'update', 'rollback', 'practice_selection'):
         if required not in ids:
             errors.append(f'Missing supported scenario: {required}')
     for entry in entries:

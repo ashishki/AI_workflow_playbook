@@ -15,6 +15,10 @@
       "zone": "shared"
     },
     {
+      "path": ".rgignore",
+      "zone": "shared"
+    },
+    {
       "path": ".gitignore",
       "zone": "shared"
     },

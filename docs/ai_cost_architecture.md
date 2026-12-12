@@ -161,7 +161,7 @@ Cost architecture is enforceable only when connected to artifacts:
 
 - `docs/COST_BUDGET.md` for budget limits
 - `docs/ai_cost_telemetry.jsonl` or an equivalent telemetry source
-- `reports/ai_cost_rollup.md` for actual rollups
+- `.playbook-artifacts/ai_cost_rollup.md` for actual rollups
 - `docs/router_eval.md` when dynamic routing or cascades are used
 - `docs/evaluation/EVAL_COST_BUDGET.md` or equivalent when eval spend is material
 - `docs/evaluation/HUMAN_REVIEW_COST_MODEL.md` or equivalent when humans label or approve cases

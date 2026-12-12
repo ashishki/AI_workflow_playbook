@@ -2,13 +2,13 @@
 
 Status: active
 Mode: {{MODE}}
-Default-Planning-Depth: oneshot
+Default-Planning-Depth: {{PLANNING_DEPTH}}
 Last updated: {{DATE}}
 
 This task file is the project-level execution queue. Keep tasks small enough
 that each one has clear acceptance criteria, verification commands, and review
 evidence. Plain acceptance bullets remain valid. For traceable criteria use
-`- id: AC-1` with indented `description:` and `test:` or `verify:` fields.
+`- id: AC-1` with indented `description:` and both `test:` and `verify:` for spec tracing.
 Keep a task-level Verification or Test even when every criterion names a test.
 
 ## Phase 1 - Bootstrap And Verification

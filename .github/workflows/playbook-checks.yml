@@ -47,10 +47,16 @@ jobs:
       - name: Check active navigation, practice wiring and preserved sources
         run: python tools/check_repository.py --root .
 
-      - name: Check new maintainability risks in the pull request
+      - name: Require paired measurements for kit additions
         if: github.event_name == 'pull_request'
         run: |
           PR_BASE=$(python -c 'import json,sys; print(json.load(sys.stdin)["pull_request"]["base"]["sha"])' < "$GITHUB_EVENT_PATH")
+          python -m engineering.experiments.check_kit --base "$PR_BASE"
+          echo "PR_BASE=$PR_BASE" >> "$GITHUB_ENV"
+
+      - name: Check new maintainability risks in the pull request
+        if: github.event_name == 'pull_request'
+        run: |
           result=0
           python tools/playbook.py maintainability --base "$PR_BASE" --python-root tools || result=$?
           if [ "$result" = 3 ]; then

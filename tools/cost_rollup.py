@@ -13,7 +13,7 @@ from typing import Any
 
 
 DEFAULT_INPUT = "docs/ai_cost_telemetry.jsonl"
-DEFAULT_OUTPUT = "reports/ai_cost_rollup.md"
+DEFAULT_OUTPUT = ".playbook-artifacts/ai_cost_rollup.md"
 
 REQUIRED_FIELDS = {
     "timestamp",
