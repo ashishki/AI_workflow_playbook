@@ -16,7 +16,9 @@ VERSION = "playbook.spec_evidence.v1"
 
 
 def snapshot(root, rows, ref):
-    head = feature_workflow.git_commit(root) if (root / ".git").exists() else None
+    head = feature_workflow.git_commit(root)
+    if head == "not-a-git-repository":
+        head = None
     base = git_changes.resolve_base(root, ref) if ref is not None else head
     files = {}
     rules = {}
@@ -35,16 +37,15 @@ def snapshot(root, rows, ref):
     return {"base_ref": ref, "base_commit": base, "head": head, "rules": rules, "files": files}
 
 
-def result_stamp(path):
+def result_digest(path):
     if not path.exists():
         return None
-    stat = path.stat()
-    return stat.st_ino, stat.st_mtime_ns, stat.st_size, feature_design_lib.sha256_file(path)
+    return feature_design_lib.sha256_file(path)
 
 
 def begin(root, rows, ref, result):
     inputs = snapshot(root, rows, ref)
-    before = result_stamp(git_changes.literal_path(root, result))
+    before = result_digest(git_changes.literal_path(root, result))
     # Interrupted runs must not leave the previous certificate applicable.
     feature_design_lib.atomic_write_json(git_changes.literal_path(root, RECORD),
                                          {"schema_version": VERSION, "state": "pending"})
@@ -53,14 +54,14 @@ def begin(root, rows, ref, result):
 
 def finish(root, started, result, exit_code):
     inputs, before, rows = started
-    after = result_stamp(git_changes.literal_path(root, result))
+    after = result_digest(git_changes.literal_path(root, result))
     record = {"schema_version": VERSION, "state": "missing", "project_exit": exit_code}
     if after is not None and after != before:
         # A run that changed its own inputs stays invalid even after a later revert.
         if snapshot(root, rows, inputs["base_ref"]) != inputs:
             record["state"] = "changed"
         else:
-            record.update(state="recorded", inputs=inputs, result_sha256=after[-1])
+            record.update(state="recorded", inputs=inputs, result_sha256=after)
     feature_design_lib.atomic_write_json(git_changes.literal_path(root, RECORD), record)
 
 
@@ -97,8 +98,8 @@ def assess(root, report, result, suite_ok):
         for row in rows:
             row["status"] = "stale"
         return
-    stamp = result_stamp(git_changes.literal_path(root, result))
-    stale = (stamp is None or stamp[-1] != record["result_sha256"] or current["head"] != saved["head"]
+    digest = result_digest(git_changes.literal_path(root, result))
+    stale = (digest is None or digest != record["result_sha256"] or current["head"] != saved["head"]
              or current["base_commit"] != saved["base_commit"] or current["rules"].keys() != saved["rules"].keys())
     for row in rows:
         key = row["id"]

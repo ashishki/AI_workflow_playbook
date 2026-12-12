@@ -86,13 +86,28 @@ contains the diagnostic `greenlet` installation required by the resolved
 SQLAlchemy version; this does not prove a fresh install from unchanged dependency
 declarations. No check was removed or weakened.
 
+## Paired agent trials
+
+Eight fresh Codex agents ran two [mini-project tasks](../companion/ai_workflow_harness_lab/README.md#real-mini-project-benchmark)
+in disposable copies, once per workflow and task in each version. The parent
+relayed assignments and completions through a local command adapter.
+Independent tests passed on every submitted implementation.
+
+- At `f50a1e1` both workflows scored 0/2. Pytest generated out-of-scope
+  bytecode. Both locale solutions also missed an undisclosed exact README line.
+- Version 1.1 makes the line explicit and disables bytecode during the run.
+  With unchanged scorers both workflows scored 2/2 on fresh trials.
+  All four bundles verified. No policy violations or false successes were detected.
+
+Keep the versions separate. This pilot compared ordinary instructions with
+test-first instructions. It established no improvement in task success.
+Agent time, cost and the effect of the full kit remain unmeasured.
+
 ## Evidence limits and remaining work
 
-The local example and scorer tests exercise mechanisms. Actual automatic
-selection in new Codex/Claude sessions, real browser eval runs,
-independent review and measured user benefit remain **NOT_RUN**. The trial
-was project connection and verification, not a business-feature implementation
-or a productivity comparison. Recorded task statuses are not review approval.
+Automatic practice selection in fresh host sessions, browser evaluations
+and independent acceptance of the earlier existing-project trial remain
+**NOT_RUN**. That trial covered connection and verification only.
 
 The next empirical work is an authorized concrete engineering change with actual
 host traces, independent acceptance where required, and measured defects/time/cost.

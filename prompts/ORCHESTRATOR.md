@@ -174,7 +174,7 @@ Read in full:
 8. `docs/router_eval.md` if it exists
 9. `docs/external_skill_security_policy.md` if it exists
 10. `docs/security/skills/**/TRUST_RECORD.md` if present
-11. `reports/ai_cost_rollup.md` if it exists
+11. `.playbook-artifacts/ai_cost_rollup.md` if present, or the existing project’s configured path such as `reports/ai_cost_rollup.md`
 12. `.playbook/rag_eval_manifest.json`, `.playbook-artifacts/rag-eval/*.json`,
     and `reports/rag_eval/*.md` if RAG eval is active
 

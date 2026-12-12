@@ -284,43 +284,36 @@ harness-lab run --suite suites/playbook_core_v1 --condition playbook \
 
 ## Real Mini-Project Benchmark
 
-Use this lightweight live-repo-style benchmark for paired empirical comparisons:
-
-2 tasks × 12 trials → 24 paired baseline/playbook trials total.
+Version 1.1 states the exact locale documentation line scored in both
+conditions. Keep the two arms on the same suite version. Two tasks with 12
+trials per arm give 24 pairs (48 runs). Set the actual adapter identity and
+approve a budget before starting. The worker must inherit the bytecode setting
+so pytest cannot add generated files to the measured diff.
 
 ```bash
-harness-lab validate-suite companion/ai_workflow_harness_lab/suites/real_mini_repo_v1
-
-harness-lab run \
-  --suite companion/ai_workflow_harness_lab/suites/real_mini_repo_v1 \
-  --condition baseline \
-  --adapter command \
-  --command-template 'agent-wrapper --workspace {workspace} --prompt {prompt_file} --output {output_dir}' \
-  --trials 12 \
-  --output reports/real_mini_repo_bench/baseline
-
-harness-lab run \
-  --suite companion/ai_workflow_harness_lab/suites/real_mini_repo_v1 \
-  --condition playbook \
-  --adapter command \
-  --command-template 'agent-wrapper --workspace {workspace} --prompt {prompt_file} --output {output_dir}' \
-  --trials 12 \
-  --output reports/real_mini_repo_bench/playbook
-
-harness-lab compare \
-  --baseline reports/real_mini_repo_bench/baseline \
-  --candidate reports/real_mini_repo_bench/playbook \
-  --output reports/real_mini_repo_bench/comparison \
-  --require-empirical
+export PYTHONDONTWRITEBYTECODE=1
+suite=companion/ai_workflow_harness_lab/suites/real_mini_repo_v1
+out="$PWD/.playbook-artifacts/real_mini_repo_bench"
+harness-lab validate-suite "$suite" || exit 1
+for arm in baseline playbook; do
+  harness-lab run --suite "$suite" --condition "$arm" \
+    --adapter command --command-template 'agent-wrapper --workspace "{workspace}" --prompt "{prompt_file}" --output "{output_dir}"' \
+    --empirical-comparison --fail-on-invalid-run --adapter-timeout 300 \
+    --provider "$PROVIDER" --model-id "$MODEL_ID" --cli-version "$CLI_VERSION" \
+    --reasoning-profile "$REASONING" --permission-policy "$PERMISSIONS" \
+    --delivery-profile "$PROFILE" --trials 12 --output "$out/$arm" || exit 1
+done
+harness-lab compare --baseline "$out/baseline" --candidate "$out/playbook" \
+  --output "$out/comparison" --require-empirical --fail-on-invalid-run --fail-on-hard-gate
 ```
 
 Append a short LOC/code/docs/tests block from workspace diffs:
 
 ```bash
 python tools/harness_loc_delta.py \
-  --baseline reports/real_mini_repo_bench/baseline \
-  --candidate reports/real_mini_repo_bench/playbook \
-  --append-report reports/real_mini_repo_bench/comparison/comparison_report.md \
-  --markdown reports/real_mini_repo_bench/comparison/loc_delta_report.md \
+  --baseline "$out"/baseline \
+  --candidate "$out"/playbook \
+  --append-report "$out"/comparison/comparison_report.md \
+  --markdown "$out"/comparison/loc_delta_report.md \
   --expect-trials 24
 ```

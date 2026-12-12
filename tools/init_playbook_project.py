@@ -754,14 +754,14 @@ Last updated: {{DATE}}
 
 
 CORE_TOOLS = (
-    "playbook_validate", "feature_design_lib", "resolve_release_readiness",
+    "playbook_validate", "feature_design_lib", "resolve_release_readiness", "render_codex_exec_prompt",
     "check_maintainability", "git_changes", "python_maintainability", "import_cycles", "dependency_checks",
 )
 WORKFLOW_TOOLS = (
     "integrity_check", "planning_depth",
     "create_feature_design", "validate_feature_design", "render_slice_context",
     "approve_feature_design", "codex_role_run_lib", "feature_review_policy",
-    "feature_workflow", "receipt_run", "run_codex_role", "render_codex_exec_prompt",
+    "feature_workflow", "receipt_run", "run_codex_role",
 )
 CORE_SCHEMAS = (
     "task", "feature_design", "instruction_manifest", "project_verification",

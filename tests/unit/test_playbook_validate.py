@@ -974,6 +974,18 @@ Verification:
 """
 
 
+def test_multiline_acceptance_is_one_criterion(tmp_path):
+    header = CRITERIA_TASK.split("Acceptance-Criteria:")[0]
+    write_tasks(tmp_path, header + """Acceptance-Criteria: |
+  Keep one per key.
+  Preserve order.
+Verification: python -m unittest -v
+""")
+    findings, records = playbook_validate.validate_tasks(tmp_path)
+    assert not findings
+    assert records[0]["acceptance_criteria"] == ["Keep one per key.\nPreserve order."]
+
+
 def test_structured_criteria_round_trip_without_promoting_nested_checks(tmp_path):
     write_tasks(tmp_path, CRITERIA_TASK)
     findings, records = playbook_validate.validate_tasks(tmp_path)

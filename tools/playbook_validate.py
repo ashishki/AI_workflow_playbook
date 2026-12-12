@@ -205,6 +205,7 @@ class TaskBlock:
 
     def to_record(self) -> dict[str, Any]:
         status = str(self.fields.get("status", "")).strip()
+        criteria = self.fields.get("acceptance_criteria")
         verify = listify(self.fields.get("verify"))
         test = listify(self.fields.get("test"))
         evidence = listify(self.fields.get("evidence"))
@@ -218,7 +219,7 @@ class TaskBlock:
             "type_tags": split_tags(self.fields.get("type_tags")),
             "dependencies": parse_dependencies(self.fields.get("dependencies")),
             "objective": str(self.fields.get("objective", "")).strip(),
-            "acceptance_criteria": list(self.fields.get("acceptance_criteria", [])),
+            "acceptance_criteria": criteria.copy() if isinstance(criteria, list) else listify(criteria),
             "files": listify(self.fields.get("files")),
             "context_refs": listify(self.fields.get("context_refs")),
             "heavy_mode": normalize_heavy_mode(self.fields.get("heavy_mode")),

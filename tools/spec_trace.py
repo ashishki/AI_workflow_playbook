@@ -7,9 +7,8 @@ from pathlib import Path
 import re
 
 if __package__:
-    from . import feature_design_lib, git_changes, playbook_validate, spec_evidence
+    from . import git_changes, playbook_validate, spec_evidence
 else:
-    import feature_design_lib
     import git_changes
     import playbook_validate
     import spec_evidence
@@ -19,7 +18,7 @@ CONFIG = ".playbook/project_verification.json"
 TASKS = "docs/tasks.md"
 RESULT = ".playbook-artifacts/project_verification.json"
 VERIFIER = "tools/verify_project.py"
-RULE = re.compile(r"## ([A-Za-z][A-Za-z0-9._-]*):\s+(.+)")
+RULE = re.compile(r" {0,3}##[ \t]+([A-Za-z][A-Za-z0-9._-]*):\s+(.+)")
 CHECK_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]*")
 
 
@@ -69,7 +68,7 @@ def rules(root, issues):
                 if not fence or delimiter[1] == fence:
                     fence = None if fence else delimiter[1]
                 continue
-            if fence or not line.startswith("## "):
+            if fence or not re.match(r"^ {0,3}##(?:[ \t]|$)", line):
                 continue
             match = RULE.fullmatch(line.rstrip())
             if not match:
@@ -107,8 +106,6 @@ def bind(root, row, task, item, checks):
     selector, check = item.get("test", ""), item.get("verify", "")
     row.update(task=task["task_id"], slice_id=task.get("slice_id"), design_refs=task["design_refs"],
                test=selector, check=check)
-    if bool(task.get("verify")) == bool(task.get("test")):
-        raise ValueError("declare exactly one task-level Verification or Test")
     if check not in checks:
         raise ValueError(f"unknown configured check ID {check!r}")
     argv = checks[check].get("argv")
@@ -129,8 +126,11 @@ def bind(root, row, task, item, checks):
             path, raw = playbook_validate.design_registry_path(root, ref)
             if path and path.name.endswith(".design.json"):
                 registry = load(root, raw, "playbook.feature_design.v1")
-                if feature_design_lib.find_slice(registry, task["slice_id"]):
-                    registries.append(raw)
+                slices = registry.get("slices")
+                if not isinstance(slices, list):
+                    raise ValueError(f"invalid design slices in {raw}")
+                registries.extend(raw for item in slices if isinstance(item, dict)
+                                  and item.get("slice_id") == task["slice_id"])
         if len(registries) != 1:
             raise ValueError(f"missing or ambiguous design slice {task['slice_id']}")
         row["inputs"].extend(registries)
@@ -158,6 +158,9 @@ def check(root):
             for line, _, message in block.parse_findings:
                 issues.append(f"{TASKS}:{line}: {message}")
             try:
+                # Historical Evidence can fill a display field, never an executable task check.
+                if sum(bool(playbook_validate.listify(block.fields.get(k))) for k in ("verify", "test")) != 1:
+                    raise ValueError("declare exactly one task-level Verification or Test")
                 bind(root, row, task, criterion, checks)
             except (ValueError, SyntaxError, OSError) as exc:
                 issues.append(f"{row['id']} in {block.task_id}: {exc}")
@@ -176,6 +179,12 @@ def case_outcome(selector, argv, stdout, stderr):
         owner = re.escape(parts[0][:-3].replace("/", ".") + "." + parts[1])
         method = re.escape(parts[2])
         pattern = rf"{method} \({owner}(?:\.{method})?\) \.\.\. (.+)"
+        # A different discovery root can give two files the same dotted name.
+        if not all(part.isidentifier() for part in parts[0][:-3].split("/")):
+            return "unknown"
+        if (len(argv) > 3 and argv[3].lower() == "discover"
+                and any(arg not in {"-v", "--verbose"} for arg in argv[4:])):
+            return "unknown"
         stream = stderr
     elif argv[1:3] == ["-m", "pytest"] or Path(argv[0]).name == "pytest":
         pattern = rf"{re.escape(selector)}\s+(PASSED|FAILED|SKIPPED|ERROR|XFAIL|XPASS)(?:\s+.*)?"
@@ -224,6 +233,21 @@ def check_passed(result):
             and not result.get("timed_out") and result.get("skipped") is False)
 
 
+def required_results_ok(root, checks, results, issues):
+    for key, config in checks.items():
+        if not config.get("required", True):
+            continue
+        result = results.get(key, {})
+        if (result.get("passed") is not True or result.get("skipped") is not False
+                or result.get("timed_out") or result.get("exit_code") != config.get("expected_exit_code", 0)):
+            return False
+        for field in ("stdout_ref", "stderr_ref"):
+            if playbook_validate.artifact_ref_findings(root, result.get(field), field):
+                issues.append(f"Invalid {field} for required check {key}")
+                return False
+    return True
+
+
 def trace(root):
     report = check(root)
     report["schema_version"] = "playbook.spec_trace.v1"
@@ -236,8 +260,7 @@ def trace(root):
         verification = load(root, RESULT, "playbook.project_verification_result.v1")
         results = checks_by_id(verification)
         suite_ok = (verification.get("configuration_errors") == [] and verification.get("required_failures") == 0
-                    and all(not cfg.get("required", True) or results.get(key, {}).get("passed") is True
-                            for key, cfg in checks.items()))
+                    and required_results_ok(root, checks, results, report["issues"]))
     logs = {}
     for row in report["criteria"]:
         outcome = observed(root, row, checks, results, logs)

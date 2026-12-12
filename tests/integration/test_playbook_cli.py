@@ -308,3 +308,14 @@ def test_lean_start_cannot_skip_a_recommended_high_risk_design(tmp_path):
                            cwd=tmp_path, capture_output=True, text=True)
     assert check.returncode == 1
     assert 'READINESS_DESIGN_APPROVAL_REQUIRED' in check.stderr
+
+
+def test_default_start_can_render_an_independent_review_later(tmp_path):
+    from tools.codex_role_run_lib import render_role_prompt
+    project = tmp_path / 'project'
+    result = initialize(project)
+    assert result.returncode == 0, result.stderr
+    prompt, _ = render_role_prompt(root=project, task_id='T02', role='maintainability_review',
+                                   feature_id=None, slice_id=None)
+    assert 'Role: maintainability_review' in prompt
+    assert 'Task: T02' in prompt

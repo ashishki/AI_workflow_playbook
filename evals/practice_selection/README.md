@@ -9,13 +9,13 @@ Prepare disposable projects from the current source and validate the suite:
 
 ```bash
 python evals/practice_selection/suite.py prepare --output /tmp/practice-selection
-python -m ai_workflow_harness_lab validate-suite /tmp/practice-selection
+harness-lab validate-suite /tmp/practice-selection
 ```
 
 Use an explicitly authorized agent adapter with the existing command contract:
 
 ```bash
-python -m ai_workflow_harness_lab run \
+harness-lab run \
   --suite /tmp/practice-selection --condition playbook \
   --adapter command --adapter-timeout 300 --trials 1 \
   --command-template 'APPROVED_AGENT_WRAPPER "{workspace}" "{prompt_file}" "{output_dir}"' \
