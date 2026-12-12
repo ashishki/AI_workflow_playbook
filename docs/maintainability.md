@@ -28,6 +28,11 @@ Read both results in `.playbook-artifacts/`, `project_verification.json` and
 New scaffolds also include `python3 tools/check_maintainability.py --base REF`.
 For a retrofit use the pinned checkout. The connection preserves owner commands.
 
+`status` and `handoff` show the last saved maintainability result and comparison
+base separately from the project checks. A later plain `verify` leaves that
+report intact. Treat both records as historical observations. Check local edits
+even at the same HEAD and rerun `verify --base REF` for current results.
+
 ## What gets compared
 
 The comparison starts at the merge base of the supplied ref and HEAD and ends

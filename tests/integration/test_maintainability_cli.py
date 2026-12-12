@@ -187,3 +187,47 @@ def test_verify_with_base_keeps_project_verification_and_independent_report(repo
     assert report["status"] == "stop_ship"
     verifier.write_text("raise SystemExit(17)\n")
     assert verify("--base", "HEAD").returncode == 17
+
+
+@pytest.mark.parametrize("line, expected, verdict", [
+    ("x = 0  # noqa", 1, "stop_ship"),
+    ("x = 0  # noqa: F401", 3, "review_required"),
+])
+def test_fresh_session_keeps_the_separate_branch_verdict(repo, line, expected, verdict):
+    def cli(command, *args):
+        return subprocess.run([sys.executable, str(ROOT / "tools/playbook.py"), command,
+                               "--root", str(repo), *args], capture_output=True, text=True)
+
+    (repo / "tools").mkdir()
+    (repo / ".playbook").mkdir()
+    (repo / ".playbook/project_verification.json").write_text("{}")
+    (repo / "tools/verify_project.py").write_text("raise SystemExit(0)\n")
+    git(repo, "add", ".")
+    git(repo, "commit", "-qm", "configure project verifier before the change")
+    app = repo / "app.py"
+    app.write_text(line + "\n")
+    assert cli("verify", "--base", "HEAD").returncode == expected
+    assert cli("verify").returncode == 0
+    snapshot = json.loads(cli("status", "--json").stdout)
+    report = snapshot["maintainability"]
+    assert report["state"] == "RECORDED_UNVALIDATED"
+    assert report["status"] == verdict
+    assert report["base_commit"] == git(repo, "rev-parse", "HEAD")
+    assert any(verdict in item for item in snapshot["next_actions"])
+    handoff = cli("handoff").stdout
+    assert verdict in handoff and report["base_commit"] in handoff
+    app.write_text("x = 0\n")
+    assert cli("verify", "--base", "HEAD").returncode == 0
+    updated = json.loads(cli("status", "--json").stdout)
+    assert updated["maintainability"]["status"] == "pass"
+    assert not any(verdict in item for item in updated["next_actions"])
+
+
+def test_invalid_maintainability_record_does_not_read_as_success(repo):
+    report = repo / ".playbook-artifacts/maintainability.json"
+    report.parent.mkdir()
+    report.write_text('{"status":"pass"}')
+    result = subprocess.run([sys.executable, str(ROOT / "tools/playbook.py"), "status",
+                             "--root", str(repo), "--json"], capture_output=True, text=True)
+    assert result.returncode == 2
+    assert "maintainability" in result.stderr

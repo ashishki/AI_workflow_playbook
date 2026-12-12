@@ -24,6 +24,7 @@ STATE_FILES = ('AGENTS.md', 'docs/tasks.md', 'docs/CODEX_PROMPT.md',
                'docs/CONTRACT_LITE.md', 'docs/IMPLEMENTATION_CONTRACT.md',
                '.playbook/readiness_state.json', '.playbook/project_verification.json')
 RESULT = '.playbook-artifacts/project_verification.json'
+MAINTAINABILITY_RESULT = '.playbook-artifacts/maintainability.json'
 
 
 def task_state(root: Path) -> dict:
@@ -95,6 +96,23 @@ def git(root: Path, *args: str) -> str | None:
     return result.stdout.rstrip('\n') if result.returncode == 0 else None
 
 
+def recorded_maintainability(root: Path) -> dict:
+    path = project_file(root, MAINTAINABILITY_RESULT)
+    if not path.exists():
+        return {'state': 'NOT_RUN', 'path': MAINTAINABILITY_RESULT}
+    if not path.is_file() or path.stat().st_size > 2_000_000:
+        raise ValueError('Expected a bounded maintainability record')
+    record = json.loads(path.read_text(encoding='utf-8'))
+    if (not isinstance(record, dict) or record.get('schema_version') != 'playbook.maintainability_check.v1'
+            or record.get('status') not in ('pass', 'advisory', 'review_required', 'stop_ship')):
+        raise ValueError('Unsupported maintainability record')
+    base = record.get('base_commit')  # Legacy reports have no base. Diff errors can also leave it unset.
+    if base is not None and not re.fullmatch(r'[0-9a-f]{40}(?:[0-9a-f]{24})?', str(base)):
+        raise ValueError('Invalid maintainability base commit')
+    return {'state': 'RECORDED_UNVALIDATED', 'path': MAINTAINABILITY_RESULT,
+            'status': record['status'], 'base_commit': base}
+
+
 def inspect_project(root: Path) -> dict:
     if not root.is_dir():
         raise ValueError(f'Project directory does not exist: {root}')
@@ -122,6 +140,7 @@ def inspect_project(root: Path) -> dict:
                                   for key in ('stdout_ref', 'stderr_ref')
                                   for f in playbook_validate.artifact_ref_findings(root, c.get(key), key)],
         })
+    maintainability = recorded_maintainability(root)
     state_files = [name for name in STATE_FILES if project_file(root, name).is_file()]
     connection = project_connection.inspect(root)
     tasks = task_state(root)
@@ -136,6 +155,11 @@ def inspect_project(root: Path) -> dict:
         actions.append('Fix or explain the recorded failed/configuration checks before claiming completion.')
     elif verification.get('head_relation') == 'different' or verification.get('artifact_findings'):
         actions.append('Recorded verification is stale or its artifacts are invalid; re-run relevant checks.')
+    elif changes and changes.splitlines() != ['?? .playbook-artifacts/']:
+        actions.append('Check changes in the working tree and rerun affected checks before relying on recorded results.')
+    if maintainability.get('status') in ('stop_ship', 'review_required', 'advisory'):
+        actions.append(f"Recorded maintainability: {maintainability['status']}. Inspect the report, address findings "
+                       "and recheck against the intended base. Complete any required review.")
     actions.append(tasks['next_action'])
     return {
         'schema_version': 'playbook.session_snapshot.v1',
@@ -145,7 +169,7 @@ def inspect_project(root: Path) -> dict:
         'head': head, 'changes': changes.splitlines() if changes is not None else None,
         'configured': ('.playbook/project_verification.json' in state_files
                        and project_file(root, 'tools/verify_project.py').is_file()),
-        'state_files': state_files, 'verification': verification,
+        'state_files': state_files, 'verification': verification, 'maintainability': maintainability,
         'connection': connection, 'tasks': tasks, 'next_actions': actions,
     }
 
@@ -190,6 +214,11 @@ def render_handoff(snapshot: dict) -> str:
             lines.append('- ' + str(issue))
         if verification.get('failed_checks'):
             lines.append('Recorded failed checks: ' + ', '.join(map(str, verification['failed_checks'])))
+    report = snapshot['maintainability']
+    if report['state'] != 'NOT_RUN':
+        lines += ['', '## Last maintainability check', '', f"{report['state']}: `{report['path']}`",
+                  f"Recorded status: {report['status']}. Comparison base: {report['base_commit'] or 'unknown'}.",
+                  'This separate report may predate the current work or the latest project verification.']
     lines += ['', '## Next session', '',
               *[f'- {a}' for a in snapshot['next_actions']], '',
               'Task statuses are read from existing records, not independently accepted here.',
@@ -270,7 +299,7 @@ def main(argv: list[str] | None = None) -> int:
                                           cwd=root, check=False).returncode
             if args.base is None:
                 return project_exit
-            report = project_file(root, '.playbook-artifacts/maintainability.json')
+            report = project_file(root, MAINTAINABILITY_RESULT)
             review_exit = check_maintainability.run_check(args, str(report))
             return project_exit or review_exit
         snapshot = inspect_project(root)
