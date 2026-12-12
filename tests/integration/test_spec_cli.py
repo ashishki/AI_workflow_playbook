@@ -244,3 +244,19 @@ def test_other_failure_does_not_relabel_a_passing_case_or_certify_the_suite(proj
     row = trace(project)
     assert row["observed"] == "passed"
     assert row["status"] != "verified"
+
+
+def test_invoice_example_takes_a_changed_rule_through_red_and_green(tmp_path):
+    target = tmp_path / "invoice"
+    cmd = [sys.executable, ROOT / "examples/engineering/demo.py", "--spec", "--output", target]
+    run = subprocess.run(cmd, capture_output=True, text=True)
+    assert run.returncode == 0, run.stderr
+    result = json.loads(run.stdout)["spec"]
+    assert result["two_case_exit"] == 0 and result["changed_state"] == "stale"
+    assert result["order_failure"] == "failed"
+    assert result["final"] == {"INV-01": "verified", "INV-02": "verified", "INV-03": "verified"}
+    assert "INV-03: verified" in (target / "SPEC_HANDOFF.md").read_text()
+    for path in ("AGENTS.md", "CLAUDE.md"):
+        assert "verify --spec" in (target / path).read_text()
+    assert subprocess.run(cmd, capture_output=True).returncode != 0
+    assert trace(target, 0)["status"] == "verified"
