@@ -45,6 +45,8 @@ def test_init_verify_failure_fix_and_fresh_session_handoff(tmp_path: Path) -> No
     result = initialize(target, '--dry-run')
     assert result.returncode == 0, result.stderr
     assert not target.exists()
+    planned = json.loads(result.stdout)['changes']
+    assert {name for name in planned if name.endswith('.md')} == {'AGENTS.md', 'docs/tasks.md'}
     result = initialize(target)
     assert result.returncode == 0, result.stderr
     readiness = json.loads((target / '.playbook/readiness_state.json').read_text())
@@ -165,9 +167,14 @@ def test_retired_builders_require_explicit_archive_selection(tmp_path: Path, bui
 
 
 def test_practice_library_is_portable_and_wired_to_both_hosts(tmp_path: Path) -> None:
-    assert initialize(tmp_path).returncode == 0
+    assert initialize(tmp_path, '--portable').returncode == 0
     for instructions in ('AGENTS.md', 'CLAUDE.md'):
-        assert 'docs/PLAYBOOK_GUIDE.md' in (tmp_path / instructions).read_text()
+        text = (tmp_path / instructions).read_text()
+        assert 'docs/PLAYBOOK_GUIDE.md' in text and 'verify --spec' in text
+    tasks = (tmp_path / 'docs/tasks.md').read_text()
+    for path in ('docs/PROBLEM_FIT.md', 'docs/CONTRACT_LITE.md', 'templates/FEATURE_DESIGN.md'):
+        assert (tmp_path / path).is_file()
+    assert 'docs/PROBLEM_FIT.md' in tasks and 'docs/CONTRACT_LITE.md' in tasks
     guide = (tmp_path / 'docs/PLAYBOOK_GUIDE.md').read_text()
     assert str(ROOT) not in guide  # no dependency on the author's workstation
     manifest = json.loads((tmp_path / '.playbook/practice_sources.json').read_text())
@@ -221,7 +228,7 @@ def test_toolkit_snapshot_uses_current_work_instead_of_the_archived_queue():
     assert 'tools/verify_playbook.py' in handoff.stdout
 
 
-@pytest.mark.parametrize('depth', ['oneshot', 'compact_design'])
+@pytest.mark.parametrize('depth', ['oneshot', 'compact_design', 'designed_slices'])
 def test_fresh_project_has_actionable_tasks_and_real_instruction_paths(tmp_path, depth):
     target = tmp_path / 'fresh'
     result = initialize(target, '--planning-depth', depth)
@@ -232,13 +239,72 @@ def test_fresh_project_has_actionable_tasks_and_real_instruction_paths(tmp_path,
     tasks = (target / 'docs/tasks.md').read_text()
     assert f'Default-Planning-Depth: {depth}' in tasks
     assert 'tools/skill_security_gate.py' not in tasks
-    assert 'docs/PROBLEM_FIT.md' in tasks
-    assert 'docs/CONTRACT_LITE.md' in tasks
     assert 'docs/CODEX_PROMPT.md' not in tasks
+    assert 'Repeated requests create duplicate invoices.' in tasks
+    assert 'An operator removes duplicates manually.' in tasks
+    assert 'Repeated requests produce one invoice.' in tasks
+    assert 'docs/PROBLEM_FIT.md' not in tasks and 'docs/CONTRACT_LITE.md' not in tasks
+    instructions = (target / 'AGENTS.md').read_text()
+    assert 'verify --spec' in instructions and 'spec trace' in instructions
+    assert 'docs/PLAYBOOK_GUIDE.md' not in instructions
+    assert 'task-and-proof' in instructions and 'handoff' in instructions
+    expected = {'AGENTS.md', 'docs/tasks.md'}
     if depth != 'oneshot':
         registry = json.loads((target / 'docs/design/F01.design.json').read_text())
         assert (target / registry['brief_ref']).is_file()
         assert registry['status'] == 'draft'
+        assert (target / 'tools/feature_workflow.py').is_file()
+        assert json.loads((target / '.playbook/readiness_state.json').read_text())['state'] == 'design_required'
+        expected.update({'docs/design/F01.md', 'docs/PROJECT_BRIEF.md', 'templates/FEATURE_DESIGN.md'})
     else:
         assert 'docs/PROJECT_BRIEF.md' not in tasks
-    assert cli('update', '--root', target).returncode == 0
+        assert {item['path'] for item in manifest['artifacts']} == {'docs/tasks.md', 'AGENTS.md'}
+        assert not (target / 'templates').exists()
+    assert {p.relative_to(target).as_posix() for p in target.rglob('*.md')} == expected
+    assert json.loads(cli('update', '--root', target).stdout)['status'] == 'unchanged'
+
+
+def test_minimal_start_loads_only_requested_procedures_and_rolls_back(tmp_path):
+    assert initialize(tmp_path).returncode == 0
+    tasks = tmp_path / 'docs/tasks.md'
+    original = tasks.read_text() + '\nOwner notes\n'
+    tasks.write_text(original)
+    host = tmp_path / 'AGENTS.md'
+    before = host.read_text()
+    assert cli('practices', '--root', tmp_path, '--enable', 'ui').returncode == 0
+    assert not (tmp_path / '.playbook/library').exists()
+    result = cli('practices', '--root', tmp_path, '--enable', 'ui', '--apply')
+    assert result.returncode == 0, result.stderr
+    assert 'docs/PLAYBOOK_GUIDE.md' in host.read_text()
+    assert (tmp_path / '.playbook/library/docs/testing/ui_verification.md').is_file()
+    assert not (tmp_path / '.playbook/library/docs/testing/test_first_protocol.md').exists()
+    assert json.loads(cli('update', '--root', tmp_path).stdout)['status'] == 'unchanged'
+    rollback = cli('rollback', '--root', tmp_path, '--transaction', json.loads(result.stdout)['transaction'], '--apply')
+    assert rollback.returncode == 0, rollback.stderr
+    assert tasks.read_text() == original and host.read_text() == before
+    assert not (tmp_path / 'docs/PLAYBOOK_GUIDE.md').exists()
+
+
+def test_light_retrofit_reuses_existing_hosts_without_importing_documents(tmp_path):
+    (tmp_path / 'CLAUDE.md').write_text('Owner instructions\n')
+    assert cli('init', tmp_path, '--retrofit', '--apply').returncode == 0
+    assert (tmp_path / 'CLAUDE.md').read_text().startswith('Owner instructions\n')
+    for name in ('AGENTS.md', 'CLAUDE.md'):
+        assert 'verify --spec' in (tmp_path / name).read_text()
+    assert not (tmp_path / 'docs').exists()
+    assert not (tmp_path / '.playbook/library').exists()
+
+
+def test_lean_start_cannot_skip_a_recommended_high_risk_design(tmp_path):
+    result = initialize(tmp_path, '--planning-depth', 'recommend', '--risk-level', 'high')
+    assert result.returncode == 0, result.stderr
+    path = tmp_path / '.playbook/readiness_state.json'
+    state = json.loads(path.read_text())
+    assert state['planning_depth'] == 'designed_slices'
+    assert state['design_approval_required'] == 'human_required'
+    state['state'] = 'implementation_ready'
+    path.write_text(json.dumps(state))
+    check = subprocess.run([sys.executable, 'tools/playbook_validate.py', '--root', '.', '--check', 'readiness'],
+                           cwd=tmp_path, capture_output=True, text=True)
+    assert check.returncode == 1
+    assert 'READINESS_DESIGN_APPROVAL_REQUIRED' in check.stderr

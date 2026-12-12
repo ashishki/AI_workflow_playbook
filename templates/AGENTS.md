@@ -15,7 +15,7 @@ are authoritative. Stay within the task's file scope.
 - Check `Planning-Depth`. For `compact_design` and `designed_slices`, wait
   for fresh, hash-bound approval by a human or authorized reviewer.
   Codex cannot approve its own design.
-- Use `tools/feature_workflow.py` for design. Follow `plan`, `select-plan`,
+- Use {{WORKFLOW_PATH}} for design. Follow `plan`, `select-plan`,
   `draft`, `review`, `approve`, `next`, `start`, `context`, `check`, `accept-slice`.
   Respect the slice file restrictions and change budget. Only a human can
   authorize an override. Default to `direct_codex`. Optional `audited_rounds`

@@ -10,12 +10,13 @@ route. `tools/playbook.py` reuses the initializer, project verifier and task
 parser. It now supports:
 
 - New scaffolds and existing-project retrofit, with read-only previews and diffs.
-- Preserved project rules and verification commands; managed AGENTS/CLAUDE blocks.
+- A default lean start with `AGENTS.md` and `docs/tasks.md`. Design work adds
+  the brief and approval artifacts. Existing project rules and checks stay in place.
 - Current task, dependency blockers, failed recorded checks, artifact problems
   and concrete next actions in status/handoff.
-- Eighteen practice conditions, with three base procedure documents and optional
-  loading from a source pin. The base export is 5 files/about 37 KB, compared with
-  44 files/about 226 KB for the full library.
+- Eighteen practice conditions. Basic task and handoff actions are inline.
+  Load selected sources on demand or use `init --portable` for both host
+  files and the three offline base procedure documents.
 - Commit/content provenance, owned-file updates, conflict detection and rollback
   of completed or interrupted local transactions.
 - [Maintainability checks](maintainability.md) for Git changes from a known

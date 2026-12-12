@@ -10,6 +10,10 @@ agent can resume from the repository.
 | [Existing repository](engineering/README.md#connect-an-existing-project) | Keep its rules and tests. Preview `init --retrofit --diff`. |
 | [Work in progress](engineering/README.md#continue-a-project) | Run `status` to find the current task and recorded checks. |
 
+The default start has two Markdown files. `AGENTS.md` guides the agent and
+`docs/tasks.md` records the problem, scope and checks. Add the first
+[specification](docs/specifications.md) when you have a rule to test.
+
 ## Try it offline
 
 An invoice retry should keep the first occurrence of each key. For
@@ -23,8 +27,7 @@ python3 examples/engineering/demo.py --new --output ../invoice-new
 python3 examples/engineering/demo.py --spec --output ../invoice-existing
 ```
 
-Both show the failed test, the fix and the handoff. To try your own rule,
-[link a specification to a test](docs/specifications.md).
+Both show the failed test, the fix and the handoff.
 
 [Commands](tools/README.md) · [Project references](docs/README.md) ·
 [Repository setup](engineering/SETUP.md) · [Current work and limitations](docs/STATUS.md)

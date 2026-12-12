@@ -32,15 +32,19 @@ and HEAD changes. Use `verify` to test the current files. In the Playbook
 checkout itself these commands read `docs/STATUS.md` and the local
 `.playbook-artifacts/playbook_verification.json`.
 
-`init --help` lists advanced settings. `--install-claude-hooks` merges hooks
+`init --portable` includes both host files and the offline base procedures.
+The default loads [individual procedures](../engineering/INTEGRATIONS.md#codex-and-claude-code)
+on demand. `--install-claude-hooks` merges hooks
 and runs a smoke check. `--external-skill NAME` creates only a trust record
 stub. Direct calls to `init_playbook_project.py` retain legacy defaults
 and omit the managed connection manifest.
 
 ## Design and review
 
-For changes that need a design, declare `--planning-depth` during initialization
-or use the existing Feature Workflow in the target project. `oneshot`,
+For changes that need a design, declare `--planning-depth` during initialization.
+If a later task needs design and the project has no local workflow tools,
+run the following commands from the pinned checkout with `--root` pointing
+at the target. Complete its `docs/PROJECT_BRIEF.md` before approval. `oneshot`,
 `compact_design` and `designed_slices` express task depth. The project's contract
 decides when a design or independent review is required.
 

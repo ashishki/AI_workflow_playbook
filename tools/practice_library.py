@@ -38,6 +38,33 @@ def catalogue(root: Path) -> list[dict]:
 BASE_PRACTICES = ('task-and-proof', 'handoff')
 
 
+def routing(root: Path, *, compact: bool, enabled) -> str:
+    """Keep the everyday actions available offline even without a library copy."""
+    selection = []
+    if compact:
+        selection.append(
+            "Choose practices by task and state the selection briefly. For cross-component,\n"
+            "interface or retrieval changes, check design, UI or RAG guidance as applicable.\n"
+            "From the pinned checkout in `.playbook/connection.json`, inspect a procedure\n"
+            "with `python3 tools/playbook.py practices --show ID`. To keep its sources\n"
+            "offline use `python3 tools/playbook.py practices --root TARGET --enable ID --apply`.\n"
+        )
+        for entry in catalogue(root):
+            if entry['id'] in BASE_PRACTICES:
+                selection.append(f"- **{entry['id']}** — {entry['action']}")
+        selection.append('')
+        if enabled:
+            selection.append("Read the relevant local procedures listed in `docs/PLAYBOOK_GUIDE.md`.")
+    else:
+        selection.append(
+            "Read `docs/PLAYBOOK_GUIDE.md` at task start. Select practices from the task's\n"
+            "actual behavior and project rules, state the selection briefly, and read only\n"
+            "those procedures. Load optional practices from the pinned source when needed."
+        )
+    template = (root / 'templates/PLAYBOOK_CONNECTION.md').read_text(encoding='utf-8')
+    return template.replace('{{PRACTICE_SELECTION}}', '\n'.join(selection)).rstrip()
+
+
 def guide(root: Path, *, portable: bool = False, enabled=None) -> str:
     enabled = set(BASE_PRACTICES if enabled is None else enabled)
     entries = catalogue(root)
@@ -78,6 +105,8 @@ def details(root: Path, name: str) -> str:
 
 def payload(root: Path, enabled=None) -> dict[str, str]:
     selected = set(BASE_PRACTICES if enabled is None else enabled)
+    if not selected:
+        return {}
     entries = catalogue(root)
     unknown = selected - {e['id'] for e in entries}
     if unknown:

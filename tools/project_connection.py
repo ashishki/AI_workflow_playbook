@@ -92,8 +92,8 @@ def with_block(data: bytes | None, value: bytes | None) -> bytes:
     return (data or b'') + (value or b'')
 
 
-def connection_block(source: Path) -> bytes:
-    return BEGIN + (source / 'templates/PLAYBOOK_CONNECTION.md').read_bytes().rstrip() + b'\n' + END
+def connection_block(source: Path, *, compact: bool, enabled) -> bytes:
+    return BEGIN + practice_library.routing(source, compact=compact, enabled=enabled).encode() + b'\n' + END
 
 
 def source_identity(source: Path) -> dict:
@@ -366,9 +366,12 @@ def install(root: Path, source: Path, files: dict[str, bytes], recipe: dict, *, 
         changes.append(planned)
         if reusable(name):
             managed[name] = {'kind': 'file', 'sha256': digest(value)}
+    compact = recipe.get('compact', False)
+    desired = connection_block(source, compact=compact, enabled=enabled)
     for name in HOSTS:
         current = read(root, name)
-        desired = connection_block(source)
+        if compact and name == 'CLAUDE.md' and (current is None or (updating and name not in old['managed'])):
+            continue
         if current is None and name in files:
             # Fresh scaffold body is user-owned after creation; only its marked
             # block participates in later updates.
@@ -382,7 +385,7 @@ def install(root: Path, source: Path, files: dict[str, bytes], recipe: dict, *, 
         if name not in managed:
             changes.append(change(root, name, None, kind=entry['kind']))
     state = {'schema_version': 'playbook.connection.v1', 'source': source_identity(source),
-             'enabled_practices': sorted(enabled or practice_library.BASE_PRACTICES),
+             'enabled_practices': sorted(practice_library.BASE_PRACTICES if enabled is None else enabled),
              'recipe': recipe, 'managed': managed}
     changes.append(change(root, MANIFEST, encoded(state)))
     result = apply_changes(root, changes, apply=apply, action='update' if updating else 'connect', diff=diff)
@@ -397,7 +400,7 @@ def initializer_module():
     return init_playbook_project
 
 
-def render_scaffold(recipe: dict, enabled) -> dict[str, bytes]:
+def render_scaffold(recipe: dict, enabled, *, compact: bool) -> dict[str, bytes]:
     """Use the existing generator in a disposable directory, then plan real writes."""
     module = initializer_module()
     import argparse
@@ -406,7 +409,7 @@ def render_scaffold(recipe: dict, enabled) -> dict[str, bytes]:
         args.target, args.dry_run, args.force, args.retrofit = temporary, False, False, False
         output = io.StringIO()
         with contextlib.redirect_stdout(output):
-            result = module.initialize(args, enabled=enabled)
+            result = module.initialize(args, enabled=enabled, compact=compact)
         if result:
             raise ValueError('Initializer rejected the requested scaffold: ' + output.getvalue())
         root = Path(temporary)
@@ -432,8 +435,13 @@ def initialize(source: Path, argv: list[str]) -> dict:
     parser = module.build_parser()
     parser.add_argument('--apply', action='store_true', help='Apply a reviewed retrofit plan.')
     parser.add_argument('--diff', action='store_true', help='Include unified diffs in the plan.')
+    parser.add_argument('--portable', action='store_true',
+                        help='Include both host files, the offline practice library and full local tools for new projects.')
+    parser.set_defaults(mode='lean-core')
+    parser.description = 'Start with AGENTS.md and docs/tasks.md or connect existing instructions with --retrofit.'
     parser._option_string_actions['--force'].help = 'Unsupported here: reconcile owner files or use a managed update.'
-    args = parser.parse_args(['--mode', 'lean-core', *argv])
+    parser._option_string_actions['--retrofit'].help = 'Preview a connection that preserves existing project files.'
+    args = parser.parse_args(argv)
     root = Path(args.target).expanduser().resolve()
     if args.force:
         raise ValueError('The managed entrypoint preserves owner files; use update or reconcile a conflict, not --force')
@@ -447,8 +455,11 @@ def initialize(source: Path, argv: list[str]) -> dict:
     recipe.pop('apply')
     recipe.pop('diff')
     recipe.pop('target')
+    portable = recipe.pop('portable')
     recipe['project_name'] = args.project_name or root.name
-    enabled = list(practice_library.BASE_PRACTICES)
+    # Persist this choice. Earlier connections without the marker keep their full local kit.
+    compact = not portable and args.mode == 'lean-core' and not args.install_claude_hooks
+    enabled = [] if compact else list(practice_library.BASE_PRACTICES)
     if args.retrofit:
         if args.install_claude_hooks:
             raise ValueError('Retrofit preserves host setup; hook installation is a separate explicit action')
@@ -461,14 +472,14 @@ def initialize(source: Path, argv: list[str]) -> dict:
         files = retrofit_files(source, checks, enabled)
         if observed['existing_verifier'] != observed['existing_verification_config'] and checks:
             raise ValueError('Partial existing verification setup; reconcile it before provisioning a verifier')
-        result = install(root, source, files, {'kind': 'retrofit', 'verify_argvs': checks},
+        result = install(root, source, files, {'kind': 'retrofit', 'verify_argvs': checks, 'compact': compact},
                          apply=args.apply, enabled=enabled, diff=args.diff)
         result['inspection'] = observed
         if not checks and not observed['existing_verification_config']:
             result['next_step'] = 'Declare the full project checks with --verify-argv; suggestions are not a configured verifier.'
         return result
-    files = render_scaffold(recipe, enabled)
-    return install(root, source, files, {'kind': 'scaffold', 'arguments': recipe},
+    files = render_scaffold(recipe, enabled, compact=compact)
+    return install(root, source, files, {'kind': 'scaffold', 'arguments': recipe, 'compact': compact},
                    apply=not args.dry_run, enabled=enabled, diff=args.diff)
 
 
@@ -481,7 +492,7 @@ def update(root: Path, source: Path, *, apply=False, enable=None, diff=False) ->
     enabled = sorted(set(old['enabled_practices']) | set(enable or []))
     recipe = old['recipe']
     if recipe['kind'] == 'scaffold':
-        files = render_scaffold(recipe['arguments'], enabled)
+        files = render_scaffold(recipe['arguments'], enabled, compact=recipe.get('compact', False))
     elif recipe['kind'] == 'retrofit':
         files = retrofit_files(source, recipe['verify_argvs'], enabled)
     else:

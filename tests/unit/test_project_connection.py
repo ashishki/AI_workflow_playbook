@@ -11,8 +11,10 @@ from tools import project_connection as c, practice_library, playbook
 SOURCE = Path(__file__).resolve().parents[2]
 
 
-def connect(root, checks=None):
+def connect(root, checks=None, *, portable=False):
     args = [str(root), '--retrofit', '--apply']
+    if portable:
+        args.append('--portable')
     if checks:
         args += ['--verify-argv', json.dumps(checks)]
     return c.initialize(SOURCE, args)
@@ -45,7 +47,7 @@ def test_optional_loading_rollback_and_owner_edits_outside_blocks(tmp_path):
 
 
 def test_update_refuses_drift_and_rollback_never_overwrites_owner_edit(tmp_path):
-    result = connect(tmp_path)
+    result = connect(tmp_path, portable=True)
     path = tmp_path / 'docs/PLAYBOOK_GUIDE.md'
     path.write_text('Owner changed this procedure\n')
     before = path.read_bytes()
@@ -121,12 +123,12 @@ def test_symlink_and_existing_guide_conflicts_do_not_mutate(tmp_path):
     guide = tmp_path / 'docs/PLAYBOOK_GUIDE.md'
     guide.write_text('Existing guide\n')
     with pytest.raises(ValueError, match='unowned guidance'):
-        connect(tmp_path)
+        connect(tmp_path, portable=True)
     assert not (tmp_path / '.playbook').exists()
     guide.unlink()
     guide.symlink_to(tmp_path / 'target')
     with pytest.raises(ValueError, match='Linked path'):
-        connect(tmp_path)
+        connect(tmp_path, portable=True)
     assert not (tmp_path / 'target').exists()
 
 

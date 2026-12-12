@@ -220,7 +220,8 @@ def render_handoff(snapshot: dict) -> str:
     lines += ['', '## Connection and task', '', f"Connection: {connection['state']}"]
     if connection.get('source'):
         lines.append(f"Pinned source: {connection['source']['commit']} / {connection['source']['content_sha256']}")
-        lines.append('Enabled practices: ' + ', '.join(connection['enabled_practices']))
+        local = ', '.join(connection['enabled_practices'])
+        lines.append('Local practice sources: ' + (local or 'on demand. See AGENTS.md for the basic workflow.'))
     if connection.get('drift'):
         lines.append('Managed drift: ' + ', '.join(connection['drift']))
     if connection.get('pending'):

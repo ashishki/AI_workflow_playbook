@@ -20,14 +20,21 @@ python3 tools/playbook.py init ../my-project \
 ```
 
 Review the plan, then repeat without `--dry-run`. Set up Git as usual.
-The default `lean-core` scaffold starts with two tasks in `docs/tasks.md`.
+The default `lean-core` start puts instructions in `AGENTS.md` and the
+agreement and two tasks in `docs/tasks.md`. The verifier, schemas and
+configuration stay local to the new repository.
 
-1. Review `docs/PROBLEM_FIT.md` and `docs/CONTRACT_LITE.md` with the owner.
-   Keep the decision open until confirmed. When a design is required, complete
-   the brief and obtain [approval](../tools/README.md#design-and-review) first.
-2. Write a test for the first example. Record its observed baseline. An empty
-   test suite cannot establish behavior. For [specifications](#verify-an-agreed-behavior),
-   link the rule and test before implementing the fix.
+1. In T01 confirm the problem, workaround, first result and Contract Lite
+   with the owner. Leave the decision open until confirmed.
+2. In T02 establish a baseline with a test that can fail for the intended
+   reason. Add `docs/specs/<feature>.spec.md` with the first concrete
+   [rule and test](#verify-an-agreed-behavior). An empty suite proves nothing.
+
+For changes requiring [design approval](../tools/README.md#design-and-review),
+use `--planning-depth compact_design` or `designed_slices`. These add the
+brief, draft, registry and local design tools. Obtain approval before
+implementation. For both host files and offline procedures add
+[`--portable`](INTEGRATIONS.md#codex-and-claude-code) during initialization.
 
 ## Connect an existing project
 
@@ -47,9 +54,10 @@ python3 tools/playbook.py init ../my-project --retrofit \
 ```
 
 Repeat the reviewed command with `--apply`. The existing queue, contracts,
-mode and verifier/configuration pair take precedence. Retrofit adds marked
-instruction blocks and the [practice guide](INTEGRATIONS.md) without
-creating a second queue. Resolve conflicting instructions before continuing.
+mode and verifier/configuration pair take precedence. The default retrofit
+adds marked instructions to `AGENTS.md` and an existing `CLAUDE.md`.
+It creates no task queue or reference library. Resolve conflicting
+instructions before continuing.
 
 ## Continue a project
 

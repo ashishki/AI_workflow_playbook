@@ -287,8 +287,8 @@ def test_invoice_example_takes_a_changed_rule_through_red_and_green(tmp_path):
     assert result["order_failure"] == "failed"
     assert result["final"] == {"INV-01": "verified", "INV-02": "verified", "INV-03": "verified"}
     assert "INV-03: verified" in (target / "SPEC_HANDOFF.md").read_text()
-    for path in ("AGENTS.md", "CLAUDE.md"):
-        assert "verify --spec" in (target / path).read_text()
+    assert "verify --spec" in (target / "AGENTS.md").read_text()
+    assert not (target / "CLAUDE.md").exists()
     assert subprocess.run(cmd, capture_output=True).returncode != 0
     assert trace(target, 0)["status"] == "verified"
 
@@ -307,5 +307,6 @@ def test_new_project_demonstrates_spec_before_fix_without_closing_owner_tasks(tm
     assert state["tasks"]["current"]["task_id"] == "T01"
     assert state["tasks"]["current"]["status"] == "planned"
     assert state["specification"]["status"] == "verified"
-    assert (target / "docs/CONTRACT_LITE.md").is_file()
+    assert "Contract Lite" in (target / "docs/tasks.md").read_text()
+    assert not (target / "docs/CONTRACT_LITE.md").exists()
     assert subprocess.run(cmd, capture_output=True).returncode != 0

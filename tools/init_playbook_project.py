@@ -754,12 +754,14 @@ Last updated: {{DATE}}
 
 
 CORE_TOOLS = (
-    "integrity_check", "playbook_validate", "feature_design_lib", "planning_depth",
+    "playbook_validate", "feature_design_lib", "resolve_release_readiness",
+    "check_maintainability", "git_changes", "python_maintainability", "import_cycles", "dependency_checks",
+)
+WORKFLOW_TOOLS = (
+    "integrity_check", "planning_depth",
     "create_feature_design", "validate_feature_design", "render_slice_context",
     "approve_feature_design", "codex_role_run_lib", "feature_review_policy",
-    "feature_workflow", "check_maintainability", "git_changes", "python_maintainability",
-    "import_cycles", "dependency_checks", "receipt_run", "run_codex_role",
-    "render_codex_exec_prompt", "resolve_release_readiness",
+    "feature_workflow", "receipt_run", "run_codex_role", "render_codex_exec_prompt",
 )
 CORE_SCHEMAS = (
     "task", "feature_design", "instruction_manifest", "project_verification",
@@ -772,8 +774,10 @@ AUDIT_SCHEMAS = (
 )
 
 
-def add_runtime(args: argparse.Namespace, target: Path, result: CopyResult, *, lean: bool) -> None:
+def add_runtime(args: argparse.Namespace, target: Path, result: CopyResult, *, lean: bool, workflow: bool) -> None:
     tools = list(CORE_TOOLS)
+    if workflow:
+        tools.extend(WORKFLOW_TOOLS)
     schemas = list(CORE_SCHEMAS)
     if not lean or args.with_cost_adapter:
         tools.append("cost_rollup")
@@ -792,39 +796,58 @@ def add_runtime(args: argparse.Namespace, target: Path, result: CopyResult, *, l
                              args.force, args.dry_run, result)
 
 
-def instruction_manifest(lean: bool, design: bool) -> str:
+def instruction_manifest(lean: bool, design: bool, compact: bool) -> str:
     text = read_template("templates/INSTRUCTION_MANIFEST.json")
     if not lean:
         return text
     data = json.loads(text)
     artifacts = [entry for entry in data["artifacts"] if entry["path"] == "docs/tasks.md"
                  or (design and entry["path"] == "docs/PROJECT_BRIEF.md")]
-    artifacts.extend([
-        {"path": "docs/PROBLEM_FIT.md", "authority": "reference", "source_authority": "problem_fit",
-         "load_policy": "current_feature", "target_roles": ["implementer", "reviewer"],
-         "stability": "phase", "executable_consumer": "human_or_agent"},
-        {"path": "docs/CONTRACT_LITE.md", "authority": "normative", "source_authority": "project_contract",
-         "load_policy": "always", "target_roles": ["implementer", "reviewer"],
-         "stability": "stable", "executable_consumer": "human_or_agent"},
-    ])
+    if compact:
+        for item in artifacts:
+            if item["path"] == "docs/tasks.md":
+                item["load_policy"] = "always"
+    else:
+        artifacts.append({"path": "docs/PROBLEM_FIT.md", "authority": "reference", "source_authority": "problem_fit",
+                          "load_policy": "current_feature", "target_roles": ["implementer", "reviewer"],
+                          "stability": "phase", "executable_consumer": "human_or_agent"})
+    artifacts.append({"path": "AGENTS.md" if compact else "docs/CONTRACT_LITE.md",
+                      "authority": "normative", "source_authority": "project_instructions" if compact else "project_contract",
+                      "load_policy": "always", "target_roles": ["implementer", "reviewer"],
+                      "stability": "stable", "executable_consumer": "human_or_agent"})
     data["artifacts"] = artifacts
     return json.dumps(data, indent=2) + "\n"
 
 
-def add_base_files(args: argparse.Namespace, target: Path, replacements: dict[str, str], result: CopyResult) -> None:
+def project_context(values: dict[str, str]) -> str:
+    # Keep multi-line answers out of the task heading and field grammar.
+    lines = ["## First result", ""]
+    for label, key in (("Project", "PROJECT_NAME"), ("Problem", "OPERATIONAL_PAIN"),
+                       ("Workaround", "CURRENT_WORKAROUND"), ("First proof", "FIRST_PROOF_METRIC")):
+        lines.append(f"- **{label}** " + " ".join(values[key].splitlines()))
+    lines.extend(["", "#" + read_template("templates/CONTRACT_LITE.md").rstrip(), "", ""])
+    return "\n".join(lines)
+
+
+def add_base_files(args: argparse.Namespace, target: Path, replacements: dict[str, str], result: CopyResult,
+                   *, compact: bool) -> None:
     lean = replacements["MODE"] == "lean-core"
     design = args.planning_depth != "oneshot"
-    add_runtime(args, target, result, lean=lean)
-    manifest = instruction_manifest(lean, design)
-    for name in ("templates/INSTRUCTION_MANIFEST.json", ".playbook/instruction_manifest.json"):
-        write_text_file(target / name, manifest, args.force, args.dry_run, result)
-    copy_file("templates/FEATURE_DESIGN.md", target / "templates/FEATURE_DESIGN.md", replacements, args.force, args.dry_run, result)
+    add_runtime(args, target, result, lean=lean, workflow=design or not compact)
+    manifest = instruction_manifest(lean, design, compact)
+    write_text_file(target / ".playbook/instruction_manifest.json", manifest, args.force, args.dry_run, result)
+    if not compact:
+        write_text_file(target / "templates/INSTRUCTION_MANIFEST.json", manifest, args.force, args.dry_run, result)
+    if design or not compact:
+        copy_file("templates/FEATURE_DESIGN.md", target / "templates/FEATURE_DESIGN.md", replacements, args.force, args.dry_run, result)
     host_template = "LEAN_CODEX_PROMPT" if args.mode == "lean" and args.force else "AGENTS"
     copy_file(f"templates/{host_template}.md", target / "AGENTS.md", replacements, args.force, args.dry_run, result)
     tasks = "TASKS_LEAN" if lean else "TASKS"
     copy_file(f"templates/{tasks}.md", target / "docs/tasks.md", replacements, args.force, args.dry_run, result)
     if not lean or design:
         copy_file("templates/PROJECT_BRIEF.md", target / "docs/PROJECT_BRIEF.md", replacements, args.force, args.dry_run, result)
+    if compact:
+        return
     if lean:
         copy_file("templates/CONTRACT_LITE.md", target / "docs/CONTRACT_LITE.md", replacements, args.force, args.dry_run, result)
         write_text_file(target / "docs/PROBLEM_FIT.md", problem_fit_note(replacements), args.force, args.dry_run, result)
@@ -1228,7 +1251,7 @@ def main(argv: list[str] | None = None) -> int:
     return initialize(args)
 
 
-def initialize(args: argparse.Namespace, *, enabled=None) -> int:
+def initialize(args: argparse.Namespace, *, enabled=None, compact: bool = False) -> int:
     if args.answers_file:
         answers = json.loads(Path(args.answers_file).read_text(encoding="utf-8"))
         for attr in ("operational_pain", "current_workaround", "first_proof_metric"):
@@ -1249,14 +1272,20 @@ def initialize(args: argparse.Namespace, *, enabled=None) -> int:
     mode = "lean-core" if args.mode == "lean" else args.mode
     resolved_planning_depth, planning_depth_source, planning_reasons = recommend_or_declared_planning_depth(args)
     args.planning_depth = resolved_planning_depth
+    if compact and mode != "lean-core":
+        raise ValueError("A compact connection requires a lean-core scaffold")
     today = dt.date.today().isoformat()
     replacements = {
         "PRACTICE_ROUTING": ("\n<!-- playbook:begin -->\n"
-                             + (PLAYBOOK_ROOT / "templates/PLAYBOOK_CONNECTION.md").read_text().rstrip()
+                             + practice_library.routing(PLAYBOOK_ROOT, compact=compact, enabled=enabled)
                              + "\n<!-- playbook:end -->\n"),
         "PROJECT_NAME": project_name,
         "MODE": mode,
         "CONTRACT_PATH": "docs/CONTRACT_LITE.md" if mode == "lean-core" else "docs/IMPLEMENTATION_CONTRACT.md",
+        "WORKFLOW_PATH": ("the pinned Playbook's `tools/feature_workflow.py`"
+                          if compact and args.planning_depth == "oneshot" else "`tools/feature_workflow.py`"),
+        "FIT_REF": "First result" if compact else "`docs/PROBLEM_FIT.md`",
+        "CONTRACT_REF": "Contract Lite" if compact else "`docs/CONTRACT_LITE.md`",
         "PLANNING_DEPTH": args.planning_depth,
         "DESIGN_INSTRUCTION": ("\nComplete `docs/PROJECT_BRIEF.md` and obtain the required review of "
                                "`docs/design/F01.design.json` before implementation.\n"
@@ -1277,21 +1306,23 @@ def initialize(args: argparse.Namespace, *, enabled=None) -> int:
         "MAX_RUN_COST_USD": "2",
     }
 
+    replacements["PROJECT_CONTEXT"] = project_context(replacements) if compact else ""
+    if compact:
+        replacements["CONTRACT_PATH"] = "docs/tasks.md#contract-lite"
     result = CopyResult(created=[], skipped=[])
     if not args.dry_run:
         target.mkdir(parents=True, exist_ok=True)
 
     hook_messages: list[str] = []
     hook_failed = False
-    add_base_files(args, target, replacements, result)
+    add_base_files(args, target, replacements, result, compact=compact)
     if mode != "lean-core":
         add_standard_files(args, target, replacements, result)
         if mode == "strict":
             args.with_cost_architecture = True
     add_optional_files(args, target, replacements, result)
-    # Existing host instructions are preserved. New projects get the same
-    # condition-based practice guide in either host, without global skill setup.
-    copy_file("templates/CLAUDE.md", target / "CLAUDE.md", replacements, args.force, args.dry_run, result)
+    if not compact:
+        copy_file("templates/CLAUDE.md", target / "CLAUDE.md", replacements, args.force, args.dry_run, result)
     for relative, content in practice_library.payload(PLAYBOOK_ROOT, enabled).items():
         write_text_file(target / relative, content, force=args.force, dry_run=args.dry_run, result=result)
     add_rag_eval_files(args, target, replacements, result)
