@@ -15,10 +15,14 @@ Task tags describe capability ownership, not the entire solution shape. A projec
 
 ## Schema Definition
 
-Each task is a fenced block with the following required fields:
+Use a level-three task heading in docs/tasks.md. The fence below only displays
+the example. Acceptance-Criteria accepts plain bullets and objects starting
+with `- id:`. Indent description and optional test or verify beneath the ID.
+Keep IDs unique within the task. These references never run as commands.
+Declare a task-level Verification or Test separately.
 
 ```
-## T{{NN}}: {{Task Title}}
+### T{{NN}}: {{Task Title}}
 
 Owner:      codex
 Phase:      {{phase number}}
@@ -36,6 +40,9 @@ Acceptance-Criteria:
   - id: AC-2
     description: "{{...}}"
     verify: "{{concrete command or manual check; Lean mode only unless no automated test is possible}}"
+
+Verification:
+  - {{project verification command}}
 
 Files:
   - {{path/to/file.py}}         # created or modified
@@ -196,7 +203,7 @@ Forbidden phrases (automatic BLOCKER in PHASE1_VALIDATOR Part C):
 ## Worked Example
 
 ```
-## T06: PHI Field Classification and Enforcement
+### T06: PHI Field Classification and Enforcement
 
 Owner:      codex
 Phase:      1
@@ -219,6 +226,9 @@ Acceptance-Criteria:
   - id: AC-3
     description: "docs/compliance_eval.md PHI enforcement control row is updated with status=Implemented, evidence=tests/test_phi_enforcement.py, date=today."
     test: "tests/test_compliance_eval.py::test_phi_control_evidence_current"
+
+Verification:
+  - python -m pytest tests/test_phi_enforcement.py tests/test_compliance_eval.py
 
 Files:
   - app/logging/phi_scrubber.py      # created

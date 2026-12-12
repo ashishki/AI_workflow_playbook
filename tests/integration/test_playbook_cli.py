@@ -181,3 +181,22 @@ def test_practice_library_is_portable_and_wired_to_both_hosts(tmp_path: Path) ->
             assert check_repository.check_links(tmp_path, relative) == []
     finally:
         sys.path.pop(0)
+
+
+def test_status_preserves_criteria_and_never_promotes_test_refs(tmp_path):
+    (tmp_path / 'docs').mkdir()
+    task = tmp_path / 'docs/tasks.md'
+    for heading in ('##', '###'):
+        task.write_text(f"""{heading} T01: Retry
+Acceptance-Criteria:
+  - id: INV-01
+    description: Keep one.
+    test: test_invoice.py::Retry::test_key
+  - id: INV-02
+    description: Keep order.
+    test: test_invoice.py::Retry::test_order
+Verification: python -m unittest -v
+""")
+        current = json.loads(cli('status', '--root', tmp_path, '--json').stdout)['tasks']['current']
+        assert current['checks'] == ['python -m unittest -v']
+        assert [item['id'] for item in current['acceptance_criteria']] == ['INV-01', 'INV-02']

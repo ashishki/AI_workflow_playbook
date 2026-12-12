@@ -7,7 +7,9 @@ Last updated: {{DATE}}
 
 This task file is the project-level execution queue. Keep tasks small enough
 that each one has clear acceptance criteria, verification commands, and review
-evidence.
+evidence. Plain acceptance bullets remain valid. For traceable criteria use
+`- id: AC-1` with indented `description:` and `test:` or `verify:` fields.
+Keep a task-level Verification or Test even when every criterion names a test.
 
 ## Phase 1 - Bootstrap And Verification
 
