@@ -59,11 +59,11 @@ class _Snapshot(ast.NodeVisitor):
             if token.type != tokenize.COMMENT:
                 continue
             line, offset = token.start
-            if match := _DIRECTIVE.search(token.string):
+            for match in _DIRECTIVE.finditer(token.string):
                 rule = "SCOPED_SUPPRESSION" if match.lastindex else "BLANKET_SUPPRESSION"
                 key = token.line[:offset].strip() + "".join(match[0].lower().split())
                 self.events.append((line, rule, key))
-            elif _WORKAROUND.match(token.string):
+            if _WORKAROUND.match(token.string):
                 self.events.append((line, "WORKAROUND", token.string))
 
     def _name(self, node: ast.expr) -> str:
@@ -80,11 +80,19 @@ class _Snapshot(ast.NodeVisitor):
         name = self._name(call.func if call else marker)
         rule = "DISABLED_TEST"
         if name in {"pytest.mark.skipif", "unittest.skipIf", "unittest.skipUnless"} and call:
-            condition = call.args[0] if call.args else None
-            if isinstance(condition, ast.Constant) and isinstance(condition.value, bool):
-                if condition.value == (name == "unittest.skipUnless"):
-                    return
-            else:
+            # pytest skips if any condition holds, or if none were supplied.
+            # unittest takes one condition followed by a reason.
+            conditions = [kw.value for kw in call.keywords if kw.arg == "condition"]
+            if not conditions:
+                conditions = call.args if name == "pytest.mark.skipif" else call.args[:1]
+            skip_on = name != "unittest.skipUnless"
+            if conditions:
+                literals = [c.value for c in conditions if isinstance(c, ast.Constant) and isinstance(c.value, bool)]
+                if skip_on not in literals:
+                    if len(literals) == len(conditions):
+                        return
+                    rule = "CONDITIONAL_SKIP"
+            elif name != "pytest.mark.skipif" or any(kw.arg is None for kw in call.keywords):
                 rule = "CONDITIONAL_SKIP"
         elif name == "pytest.mark.xfail":
             disabled = call and any(

@@ -50,6 +50,10 @@ f: str  # type: ignore[attr-defined]
             (1, "stop_ship", "BLANKET_SUPPRESSION"), (2, "stop_ship", "BLANKET_SUPPRESSION"),
         ])
 
+    def test_scoped_directive_does_not_hide_a_second_blanket_suppression(self):
+        old = "value = f()  # type: ignore[assignment]"
+        self.check(APP, old, old + "  # noqa", [(1, "stop_ship", "BLANKET_SUPPRESSION")])
+
     def test_moved_and_duplicated_debt(self):
         old = "from typing import Any\nx: Any = 1  # noqa\n"
         for offset in range(8):
@@ -134,6 +138,20 @@ async def test_two():
 def test_three():
     result.skip()
 """, [(3, "stop_ship", "DISABLED_TEST"), (6, "review", "CONDITIONAL_SKIP")])
+
+    def test_skip_keyword_and_multiple_conditions(self):
+        case = "def test_api(): assert ready()\n"
+        for marker in (
+            "pytest.mark.skipif(condition=True, reason='offline')",
+            "pytest.mark.skipif(False, True, reason='offline')",
+            "pytest.mark.skipif(reason='offline')",
+            "unittest.skipUnless(condition=False, reason='offline')",
+        ):
+            with self.subTest(marker=marker):
+                self.check(TEST, case, f"@{marker}\n" + case, [(1, "stop_ship", "DISABLED_TEST")])
+        self.check(TEST, case, "@pytest.mark.skipif(False, offline, reason='offline')\n" + case,
+                   [(1, "review", "CONDITIONAL_SKIP")])
+        self.check(TEST, case, "@pytest.mark.skipif(condition=False, reason='offline')\n" + case, [])
 
     def test_module_level_and_aliased_skip(self):
         self.check(TEST, "", "import pytest\npytest.skip('PRIVATE', allow_module_level=True)\n",
