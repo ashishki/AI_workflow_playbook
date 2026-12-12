@@ -1,55 +1,41 @@
 # Playbook tools
 
-Use the [working guide](../engineering/README.md) for the daily loop. Run source
-commands from the Playbook checkout, pointing `--root` at the target project.
-The common entrypoint requires only Python's standard library. Project tests
-and optional tools have their own prerequisites.
+Run `python3 tools/playbook.py` from the pinned checkout followed by a command
+below. The CLI uses the standard library. Project checks and optional tools
+may have additional dependencies. See the [working guide](../engineering/README.md)
+for full examples.
 
 ## Everyday commands
 
-| Command | Behavior | Output |
-|---|---|---|
-| `python3 tools/playbook.py init TARGET ...` | Calls the existing initializer; default `lean-core`; add `--dry-run --diff` to inspect | Scaffold, verifier, source pin and managed-file manifest |
-| `python3 tools/playbook.py init TARGET --retrofit` | Inspects an existing project; add `--apply` to connect | Preserved owner files, marked routing blocks and base procedures |
-| `python3 tools/playbook.py practices` | Shows task conditions and canonical procedures | Agent selects applicable practices; no commands executed |
-| `python3 tools/playbook.py practices --root TARGET --enable ID` | Plans an optional procedure load; `--apply` loads from the pinned source | Updated guide/library, hashes and transaction ID |
-| `python3 tools/playbook.py update --root TARGET` | Plans an update of owned reusable files; add `--apply` | Conflicts stop; surrounding owner instructions and project state survive |
-| `python3 tools/playbook.py rollback --root TARGET --transaction ID` | Plans restoration of recorded before/after images; add `--apply` | Recoverable reversal, refusing subsequent edits |
-| `python3 tools/playbook.py status --root TARGET` | Reads Git, connection, tasks, dependencies and check records | Next actions; `--json` emits structured metadata |
-| `python3 tools/playbook.py verify --root TARGET` | Executes TARGET's existing verifier and declared checks | Original exit code and `.playbook-artifacts/project_verification.json` |
-| `python3 tools/playbook.py spec check --root TARGET` | [Check requirement links](../docs/specifications.md) without execution | Invalid or missing task, check, file and test references |
-| `python3 tools/playbook.py spec trace --root TARGET --json` | Inspect individual test observations | Requirement, task, slice, test and evidence state |
-| `python3 tools/playbook.py maintainability --root TARGET --base REF` | Check new issues across commits and working changes | JSON findings and review status |
-| `python3 tools/playbook.py handoff --root TARGET` | Prints the same factual snapshot for the next session | Markdown to stdout; `--output FILE` creates a new file exclusively |
+| Arguments | Result |
+|---|---|
+| `init TARGET ... --dry-run` | Preview a [new project](../engineering/README.md#start-a-project). Omit `--dry-run` to create the scaffold, verifier and source pin. |
+| `init TARGET --retrofit --diff` | Preview changes to an existing project. Keep its tasks, contract and configured checks. |
+| `status --root TARGET` | Show Git state, connection, tasks, dependencies, checks and next actions. Add `--json` for structured output. |
+| `spec check --root TARGET` | Validate [rule, task, check and test links](../docs/specifications.md) without executing them. |
+| `verify --root TARGET` | Run the target verifier and return its exit code. Add `--spec` to check linked cases and `--base REF` for Git changes. |
+| `spec trace --root TARGET --json` | Inspect recorded results and freshness for each linked test. |
+| `maintainability --root TARGET --base REF` | Return findings and review requirements for committed and local changes. |
+| `handoff --root TARGET` | Print a Markdown snapshot. `--output FILE` creates a new file without overwriting. |
+| `practices` | List conditions and sources. Use `--show ID` to inspect one procedure. |
+| `practices --root TARGET --enable ID` | Preview loading an optional procedure from the pinned source. |
+| `update --root TARGET` | Preview changes to managed files and instruction blocks. |
+| `rollback --root TARGET --transaction ID` | Preview [recovery](../engineering/README.md#update-and-rollback) from a local transaction. |
 
-Use the [initialization example](../engineering/README.md#start-a-project) with
-real project requirements. `init --help` forwards all existing initializer options.
-New scaffolds require real problem/metric/checks. Retrofit reads the project's
-existing conventions; it never creates a substitute task queue or contract.
-Missing checks remain unconfigured. Detected commands are suggestions only.
-The managed entrypoint rejects `--force`. Preview/apply return structured JSON;
-`--diff` includes unified diffs, otherwise review entries contain content hashes.
-See [connection and rollback](../engineering/README.md#update-and-rollback).
+Retrofit, practice loading, update and rollback require `--apply` to write.
+Use `--diff` for unified diffs alongside the JSON plan. The CLI rejects
+`--force`. Retrofit suggestions never execute. Missing checks stay unconfigured.
 
-`status` and `handoff` report verification as `NOT_RUN` or
-`RECORDED_UNVALIDATED`. They check recorded artifact hashes, report failures and
-flag a different HEAD. A matching commit/hash does not establish current
-working-tree correctness or release readiness. Task completion is read from
-existing records, not independently accepted. Update that state before handing off.
-A missing verifier fails explicitly; it never falls back to a success stub.
+`status` and `handoff` read `.playbook-artifacts/project_verification.json`
+as `NOT_RUN` or `RECORDED_UNVALIDATED`. They flag failed checks, broken hashes
+and HEAD changes. Use `verify` to test the current files. In the Playbook
+checkout itself these commands read `docs/STATUS.md` and the local
+`.playbook-artifacts/playbook_verification.json`.
 
-In the Playbook checkout itself, `status` and `handoff` point to
-`docs/STATUS.md` and the local `.playbook-artifacts/playbook_verification.json`.
-The historical task ledger cannot supply a next task here. For a target,
-pass `--root TARGET` to read its own queue and verification.
-
-The underlying `init_playbook_project.py` retains its old default and options
-for existing automation. Use the managed front door for new connections and
-updates; raw initializer output has no update-ownership manifest. Its settings
-are compatibility controls, not editions.
-`--install-claude-hooks` explicitly merges hooks and runs their smoke check;
-without it, hooks are not claimed as active enforcement. `--external-skill NAME`
-creates a trust-record stub, not approval or installation.
+`init --help` lists advanced settings. `--install-claude-hooks` merges hooks
+and runs a smoke check. `--external-skill NAME` creates only a trust record
+stub. Direct calls to `init_playbook_project.py` retain legacy defaults
+and omit the managed connection manifest.
 
 ## Design and review
 
@@ -101,8 +87,7 @@ the protocol is in `docs/audited_execution_protocol.md`.
 
 ## Specialized tools
 
-Use only the mechanisms relevant to the task. Commands in this section operate
-on the selected working directory; supply paths for the target project.
+Run these commands from the relevant project directory.
 
 ### Maintainability signals
 

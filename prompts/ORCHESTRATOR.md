@@ -281,15 +281,13 @@ If absent → deep review required. If present → skip.
 
 **C1. README-first knowledge index check** — run only at a true phase boundary.
 
-Read `docs/readme_first_knowledge_index.md` if it exists in the project, or use
-the playbook rule directly:
-
-- changed repos, product workspaces, service folders, `docs/`, or substantial
-  subsystem folders should have a nearby `README.md` index;
-- README indexes must link to canonical artifacts, not replace them;
-- changed architecture/runtime/product/proof/eval/review boundaries require an
-  index update or an explicit phase-summary note explaining why no README update
-  was needed.
+Follow `docs/readme_first_knowledge_index.md` when available. Check the
+nearest existing README for changes to architecture, runtime, product,
+service, API, ownership, approval, proof, evaluation or review boundaries.
+A parent index may cover multiple folders. Link directly to the canonical
+sources. Add a local index only for a project requirement or a substantial
+area that needs a separate entry point. Keep the required Standard/Strict
+`docs/README.md`. Record the update or justified omission in the phase summary.
 
 If the completed phase changed a substantial boundary and no nearby README
 index was updated or justified, print:
@@ -299,7 +297,7 @@ README_INDEX_GAP
 Phase: [N]
 Changed boundary: [repo | docs | product workspace | service | subsystem]
 Missing: nearest README.md index update or justified omission
-Action required: update the README index using templates/README_INDEX.md or document why this phase did not need one before the phase gate closes.
+Action required: correct the nearest index or explain why its existing links suffice before closing the phase gate.
 ```
 
 Do not use README indexes as authority over architecture, contract, ADRs, evals,
@@ -1201,16 +1199,18 @@ Use **Agent tool** (`general-purpose`):
 You are the Doc Updater for {{PROJECT_NAME}}.
 Project root: {{PROJECT_ROOT}}
 
-A phase just completed. Update all project documentation to match current code state.
+A phase just completed. Correct stale instructions and links in the affected documentation.
 
 Read:
 - docs/audit/REVIEW_REPORT.md — what changed, what is current baseline
-- README.md — check: Current Status, Features table, Tests table, Repository layout
+- Nearest existing README for each changed boundary — check the links and usage instructions (Step C1).
 - docs/ARCHITECTURE.md — check: any new files, components, or changed data flows
 - docs/CODEX_PROMPT.md — already patched by Consolidation Agent; verify version bump
 
 Update each file where facts are stale:
-1. README.md — phase number, test baseline, feature list, file tree
+1. Update the nearest README only where navigation or usage changed. Link to the
+   task, verification and design records. Do not copy phase numbers, test counts
+   or directory trees unless the project explicitly requires them.
 2. docs/ARCHITECTURE.md — only if new components or data flows were added
 3. docs/CODEX_PROMPT.md — confirm version, baseline, and Fix Queue are current
 
@@ -1219,7 +1219,7 @@ Rules:
 - Every change must be traceable to something in REVIEW_REPORT.md or the implementer completion report.
 - Do not update docs/tasks.md — that was already patched by Consolidation Agent.
 - For each active profile with work completed this phase, update its state block in docs/CODEX_PROMPT.md:
-  - `## RAG State` (RAG = ON): refresh RAG shape, manifest path/hash,
+  - `## Profile State: RAG` (RAG = ON): refresh RAG shape, manifest path/hash,
     current baseline result, candidate result, comparison result,
     corpus/dataset versions, harness/delivery profile, retrieval baseline, open
     RAG findings, index schema version, pending reindex actions, and last eval

@@ -1256,6 +1256,7 @@ def initialize(args: argparse.Namespace, *, enabled=None) -> int:
                              + "\n<!-- playbook:end -->\n"),
         "PROJECT_NAME": project_name,
         "MODE": mode,
+        "CONTRACT_PATH": "docs/CONTRACT_LITE.md" if mode == "lean-core" else "docs/IMPLEMENTATION_CONTRACT.md",
         "PLANNING_DEPTH": args.planning_depth,
         "DESIGN_INSTRUCTION": ("\nComplete `docs/PROJECT_BRIEF.md` and obtain the required review of "
                                "`docs/design/F01.design.json` before implementation.\n"

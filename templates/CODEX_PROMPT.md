@@ -4,21 +4,15 @@ Version: 1.0
 Date: {{DATE}}
 Phase: 1
 
-<!--
-This file is the single source of truth for session state.
-Every Codex agent reads this file before starting work.
-Every Codex agent updates this file before committing at a phase boundary.
-The orchestrator reads this file at the start of every session.
-
-Never delete history from this file. Append; do not replace.
--->
-
----
+Codex and the orchestrator read this session state before work. Update it
+before committing at phase boundaries. Append history and preserve older entries.
 
 ## Current State
 
 - **Phase:** 1
-- **Baseline:** 0 passing tests (pre-implementation)
+- **Baseline:** pre-implementation, pending T02. Run `python3 tools/verify_project.py --root .`
+  with `.playbook/project_verification.json`. Record the result, date or evidence path
+  and known pre-existing failures.
 - **Ruff:** not yet configured
 - **Last CI run:** not yet configured
 - **Last updated:** {{DATE}}
@@ -28,74 +22,41 @@ Never delete history from this file. Append; do not replace.
 - **Cumulative phase cost (approx):** not yet tracked
 - **Budget status:** not applicable / within budget / warning / approval required
 
----
-
 ## Continuity Pointers
 
-- **Cognition manifest:** `docs/COGNITION_MANIFEST.md`
-- **Decision log:** `docs/DECISION_LOG.md`
-- **Implementation journal:** `docs/IMPLEMENTATION_JOURNAL.md`
-- **Evidence index:** `docs/EVIDENCE_INDEX.md` (if present)
-- **Cost budget:** `docs/COST_BUDGET.md` (if present; otherwise use inline project budget notes)
-- **AI cost architecture:** `docs/ai_cost_architecture.md` (if present; otherwise use inline project cost architecture notes)
-- **Router eval:** `docs/router_eval.md` (required for dynamic routing or cascades)
-- **External skill trust:** `docs/security/skills/**/TRUST_RECORD.md` (required for external skills unless Lean inline evidence is justified)
-- **Task-scoped context:** read `Context-Refs` in `docs/tasks.md` before broad searching
-- **Generated context packets:** `docs/context-packets/` (if present; convenience only, canonical paths win)
-- **Test-first implementer prompt:** `docs/prompts/IMPLEMENTER_TDD.md` (use when applicability is `required`)
-- **Codex exec subagent renderer:** `tools/render_codex_exec_prompt.py` (use only
-  when the project has explicitly selected the task-loop subagent profile)
-- **Feature designs:** `docs/design/*.md` plus `docs/design/*.design.json`
-- **Slice context packets:** `.playbook-artifacts/context/<feature-id>/<slice-id>.md`
-- **Feature workflow coordinator:** `tools/feature_workflow.py`; use for
-  planning facts, human Planning Depth selection, design-author prompts,
-  hash-bound approval, next slice, start/context/check/accept lifecycle,
-  optional `audited_rounds`, and required review prompts.
+Read `Context-Refs` in `docs/tasks.md` before searching. Use these records
+as the task requires.
 
----
+- Decisions, prior work and proof are in `docs/DECISION_LOG.md`,
+  `docs/IMPLEMENTATION_JOURNAL.md` and `docs/EVIDENCE_INDEX.md`.
+- Where available, use `docs/COGNITION_MANIFEST.md` and `docs/context-packets/`
+  for lookup. Canonical sources take precedence.
+- Use `tools/feature_workflow.py` for planning, human depth selection, design,
+  review, hash-bound approval and slice execution. See `docs/design/*.md`,
+  `docs/design/*.design.json` and `.playbook-artifacts/context/<feature-id>/<slice-id>.md`.
+  Use `audited_rounds` only when selected.
+- Check cost and external skill requirements below before changing either.
 
 ## Next Task
 
-**T01: Project Skeleton**
+**T01** in `docs/tasks.md` belongs to the project owner. Complete the project
+brief and confirm the mode ({{MODE}}) and planning depth ({{PLANNING_DEPTH}})
+before implementation. Follow the first unfinished task in the queue when resuming.
 
-Before implementation, the orchestrator should hand Codex a narrow task digest inline:
+The orchestrator supplies an inline digest with the assignment, acceptance
+criteria, file scope, applicable rules, dependencies, relevant flow, planning
+depth, design and slice references, focused and broad checks and evidence paths.
+Read full sources for ambiguous, architectural, security-sensitive or risky work.
+For `compact_design` and `designed_slices`, require non-model registry approval first.
 
-- assignment and acceptance criteria
-- file scope
-- applicable contract rules only
-- dependency facts from prior tasks
-- immediate pipeline / flow if one matters
-- test-first applicability (`required`, `optional`, or `not_applicable`) and its
-  rationale
-- planning depth (`oneshot`, `compact_design`, or `designed_slices`), design
-  refs, and current slice when applicable
-- focused and broader verification commands plus the receipt/output path when
-  available
-
-Only send Codex to full documents when the task is architecture-shaping, security-sensitive, ambiguous, or otherwise too risky to compress safely.
-For `compact_design` and `designed_slices`, do not start implementation until
-the referenced design registry is approved with non-model provenance.
-
-When the digest marks test-first applicability as `required`, use
-`docs/prompts/IMPLEMENTER_TDD.md` as the task-specific implementation prompt.
-Until task-schema routing fields exist, keep this as an explicit digest decision
-under the test-first protocol; do not invent an unsupported task field.
-
----
+Include the test-first decision (`required`, `optional` or `not_applicable`) and
+rationale in the digest. Use only supported task fields.
 
 ## Fix Queue
 
 empty
 
-<!--
-The Fix Queue contains items that must be addressed before the next phase gate,
-but that were deferred from the current task. Format:
-
-- FQ-01: [T-NN] Description of what must be fixed. Added: YYYY-MM-DD.
-- FQ-02: [T-NN] Description. Added: YYYY-MM-DD.
--->
-
----
+<!-- Add deferred fixes with ID, task, description and date. Resolve before the next phase gate. -->
 
 ## Correction Budget
 
@@ -107,27 +68,17 @@ but that were deferred from the current task. Format:
 - Preserve the failed runtime verification record, relevant diff, and command
   output before any correction turn.
 
----
-
 ## Codex Exec Subagent Loop
 
-- Profile status: disabled / enabled
-- Required protocol: `docs/codex_exec_subagent_protocol.md` or project-local equivalent
-- Review policy: `docs/REVIEW_POLICY.md`
-- Prompt renderer: `tools/render_codex_exec_prompt.py`
-- Subagent report directory: `docs/verification/`
-- Human completion authority: required when delivery model or review policy says so
+Use subagents only when explicitly enabled by the project. Follow
+`docs/codex_exec_subagent_protocol.md` or its local equivalent and
+`docs/REVIEW_POLICY.md`. Use `tools/render_codex_exec_prompt.py` and
+`docs/verification/` for isolated `codex exec` work.
 
-When enabled, the main agent may launch isolated `codex exec` children for
-read-only review roles and scoped write roles. The active implementer child must
-not review itself. Review children must run read-only. Fix children must not
-edit review reports, mark tasks done, commit, or push. Documentation sync may
-update state docs only after required reviews and verification are green.
-
-Commit and push happen only in the main-agent step after final deterministic
-gates pass and required human approval is recorded.
-
----
+Review is read-only and independent of implementation. Fix agents stay
+in scope, cannot edit reviews or close tasks. Synchronize state only after
+required checks and reviews pass. Only the main agent may commit or push,
+subject to authorization, final gates and required human approval.
 
 ## Cost Budget State
 
@@ -153,8 +104,6 @@ cascades, or recurring/material AI workload classes, stop unless the cost
 architecture and router-eval requirements are already satisfied or explicitly
 approved for creation in this task.
 
----
-
 ## External Skill State
 
 - External skills: none / planned / installed / enabled
@@ -169,43 +118,20 @@ external skill, stop unless the trust record, scan/provenance/signature/hash
 evidence, finding triage, and install-scope approval are already satisfied or
 explicitly approved for creation in this task.
 
----
-
 ## Open Findings
 
 none
 
-<!--
-Open findings from review cycles. Format:
-
-### P1 Findings (block next phase gate)
-- P1-01: [CYCLE-N] Finding description. File: path/to/file.py, line N. Must be resolved before Phase {N+1}.
-
-### P2 Findings (must resolve within 3 cycles)
-- P2-01: [CYCLE-N] Finding description. File: path/to/file.py. Opened: YYYY-MM-DD. Age: 0 cycles.
-
-### P3 Findings (optional)
-- P3-01: [CYCLE-N] Finding description.
-
-P2 Age Cap: any P2 open for more than 3 review cycles must be resolved, escalated to P1,
-or formally deferred to v2 (with ADR) before the next phase gate.
--->
-
----
+<!-- Record ID, cycle, location, issue, opening date and age. P1 blocks the
+phase gate. Resolve P2 within three cycles, escalate to P1 or formally defer
+to v2 by ADR before the next gate. P3 is optional. -->
 
 ## Profile State: RAG
 
-<!--
-Include this section only when RAG Status = ON in the ## Capability Profiles table
-in docs/ARCHITECTURE.md. If RAG Status = OFF, set the first field accordingly and
-leave all others as "n/a".
-Updated by the orchestrator at every phase boundary where retrieval-related work occurred.
-
-Retrieval-related next tasks: tasks that happen to involve retrieval (scheduled work).
-Retrieval-driven tasks: tasks created as a direct result of open retrieval findings
-  (from docs/retrieval_eval.md §Open Retrieval Findings). These exist because retrieval
-  quality is insufficient, not because of a feature requirement.
--->
+Keep the following profile blocks aligned with `docs/ARCHITECTURE.md`.
+At phase boundaries the orchestrator refreshes affected blocks. Use n/a
+for inactive fields. Retrieval-related tasks are planned work. Retrieval-driven
+tasks address open findings from `docs/retrieval_eval.md`.
 
 - RAG Status: OFF
 - RAG shape: n/a
@@ -224,38 +150,19 @@ Retrieval-driven tasks: tasks created as a direct result of open retrieval findi
 - Retrieval-related next tasks: none
 - Retrieval-driven tasks: none
 
----
-
 ## Tool-Use State
 
-<!--
-This section is ALWAYS present — do not omit it.
-If Tool-Use Profile = OFF, keep the block with Tool-Use Profile: OFF and all other fields as n/a.
-If Tool-Use Profile = ON, fill in the fields below.
-Updated by the orchestrator at every phase boundary where tool-related work occurred.
-
-Task tag that updates this block: Type: tool:schema | tool:call | tool:unsafe
--->
+Update for `tool:schema`, `tool:call` and `tool:unsafe`.
 
 - Tool-Use Profile: OFF
 - Registered tool schemas: n/a
 - Unsafe-action guardrails: n/a
 - Open tool findings: none
 
----
-
 ## Agentic State
 
-<!--
-This section is ALWAYS present — do not omit it.
-If Agentic Profile = OFF, keep the block with Agentic Profile: OFF and all other fields as n/a.
-If Agentic Profile = ON, fill in the fields below.
-Updated by the orchestrator at every phase boundary where agent loop work occurred.
-
-Task tags that update this block: Type: agent:loop | agent:handoff | agent:termination
-Note: Agentic and Tool-Use are independent profiles. If the system uses tools within
-an agent loop, both profiles may be ON and both state blocks must be maintained.
--->
+Update independently of tool use for `agent:loop`, `agent:handoff` and
+`agent:termination`. Maintain both profiles for agents using tools.
 
 - Agentic Profile: OFF
 - Active agent roles: n/a
@@ -263,40 +170,19 @@ an agent loop, both profiles may be ON and both state blocks must be maintained.
 - Cross-iteration state mechanism: n/a
 - Open agent findings: none
 
----
-
 ## Planning State
 
-<!--
-This section is ALWAYS present — do not omit it.
-If Planning Profile = OFF, keep the block with Planning Profile: OFF and all other fields as n/a.
-If Planning Profile = ON, fill in the fields below.
-Updated by the orchestrator at every phase boundary where plan structure work occurred.
-
-Planning Profile = ON means the application produces structured plans (task graphs,
-step-by-step procedures, decision trees) as its primary deliverable. This is not the
-same as the ORCHESTRATOR, which controls the development workflow.
-
-Task tags that update this block: Type: plan:schema | plan:validation
--->
+Use for structured plans produced by the application, tagged `plan:schema`
+or `plan:validation`. Development orchestration alone does not qualify.
 
 - Planning Profile: OFF
 - Plan schema version: n/a
 - Plan validation method: n/a
 - Open plan findings: none
 
----
-
 ## Compliance State
 
-<!--
-This section is ALWAYS present — do not omit it.
-If Compliance Status = OFF, keep the block with Compliance Status: OFF and all other fields as n/a.
-If Compliance Status = ON, fill in the fields below.
-Updated by the orchestrator at every phase boundary where compliance-tagged work occurred.
-
-Task tags that update this block: Type: compliance:control | compliance:audit | compliance:evidence
--->
+Update for `compliance:control`, `compliance:audit` and `compliance:evidence`.
 
 - Compliance Status: OFF
 - Active frameworks: n/a
@@ -306,16 +192,10 @@ Task tags that update this block: Type: compliance:control | compliance:audit | 
 - Evidence artifact: n/a
 - Open compliance findings: none
 
----
-
 ## NFR Baseline
 
-<!--
-Include this section when docs/nfr.md exists in the project.
-Populated after Phase 1 load tests. Leave values as "not yet measured" until tests run.
-Updated by the orchestrator at any phase boundary where load tests produced new measurements.
-A regression (measured value exceeds target by >10%) is a P2 finding.
--->
+For projects with `docs/nfr.md`, record Phase 1 load tests and subsequent
+measurements at phase boundaries. A value exceeding target by over 10% is P2.
 
 - API p99 latency: not yet measured
 - Error rate: not yet measured
@@ -323,21 +203,12 @@ A regression (measured value exceeds target by >10%) is a P2 finding.
 - Last measured: —
 - NFR regression open: No
 
----
-
 ## Evaluation State
 
-<!--
-Tracks evaluation results for all active Capability Profiles.
-Updated by the Orchestrator in Step 3.5 after every capability-affecting task.
-A task with a capability trigger tag is NOT complete until this section is updated.
-
-Trigger tags: rag:ingestion, rag:query | tool:schema, tool:unsafe, tool:call |
-              agent:loop, agent:handoff, agent:termination | plan:schema, plan:validation
-
-The evaluation artifact (e.g. docs/retrieval_eval.md) holds the full detail.
-This section holds the summary used by the Orchestrator for decision-making.
--->
+Before closing any `rag:ingestion`, `rag:query`, tool, agent or planning task,
+the orchestrator updates this summary in Step 3.5. Keep details in the relevant
+evaluation artifact. Eval Source must identify the actual command or manual
+check, dataset or cases, and run date. An entry without a source is invalid.
 
 ### Last Evaluation
 
@@ -351,162 +222,88 @@ This section holds the summary used by the Orchestrator for decision-making.
 - Delta: n/a
 - Regression: n/a
 
-<!--
-Eval Source is REQUIRED. An evaluation entry without Eval Source is invalid.
-Acceptable values:
-  - "scripts/eval.py against §Evaluation Dataset (10 queries), run YYYY-MM-DD"
-  - "manual spot-check: retrieved docs inspected for Q01–Q05, run YYYY-MM-DD"
-  - "pytest tests/test_retrieval_eval.py::test_hit_at_3, run YYYY-MM-DD"
-"Ran evaluation" or "updated metrics" without specifics is NOT acceptable.
--->
-
 ### Open Evaluation Issues
 
 none
 
-<!--
-Format:
-- EV-01: [PROFILE] [T-NN] Description. Opened: YYYY-MM-DD. Must resolve before phase gate.
--->
+<!-- Record ID, profile, task, description and date. Resolve before the phase gate. -->
 
 ### Evaluation History
 
 | Date | Task | Profile | Key metric | Score | Baseline | Delta | Regression? |
 |------|------|---------|------------|-------|----------|-------|-------------|
 
----
-
 ## Completed Tasks
 
 none
 
-<!--
-Append completed tasks here. Format:
-
-- T01: Project Skeleton — completed YYYY-MM-DD. Baseline after: N tests.
-- T02: CI Setup — completed YYYY-MM-DD. Baseline after: N tests.
--->
-
----
+<!-- Record each completed task ID, date and observed baseline here. -->
 
 ## Phase History
 
-<!--
-Append phase summaries here at each phase gate. Format:
-
-### Phase 1 — {Phase Name}
-Closed: YYYY-MM-DD
-Baseline at gate: N passing tests
-Tasks: T01, T02, T03
-Review cycle: CYCLE-1 (see docs/audit/CYCLE1_REVIEW.md)
-P1s resolved: N
-P2s open: N
-Gate approved by: {human name or "auto"}
--->
-
----
+<!-- At each gate, append the phase, closing date, baseline, task IDs, review
+reference, P1s resolved, open P2s and actual approval provenance. -->
 
 ## Compaction Protocol
 
-<!--
-Governs CODEX_PROMPT.md size management for long-running projects.
-The Orchestrator evaluates compaction triggers at the start of each session (Step 0).
-Compaction is performed directly by the Orchestrator — no new files, no deletions.
--->
-
 ### Compaction triggers
 
-Compact when EITHER condition is true:
-- `## Completed Tasks` contains more than 20 entries, OR
-- `## Phase History` contains more than 5 phase summaries
+At session start the orchestrator compacts when `## Completed Tasks` exceeds
+20 entries or `## Phase History` exceeds 5 summaries.
 
 ### How to compact
 
-1. Create or update a `## Summary State` section immediately after `## Current State`:
-   - Current phase and next task
-   - Active capability profiles and their status
-   - Open findings by severity: P1: N, P2: N
-   - Current test baseline
-   - Last evaluation result (if any profile is active)
-   - This section must be self-sufficient: the Orchestrator must be able to resume from it alone.
-
-2. In `## Completed Tasks`: retain the 5 most recent entries. Move all older entries to `## Archived Tasks` (create the section at the end of the file if it does not exist).
-
-3. In `## Phase History`: retain the 2 most recent phase summaries. Move older summaries to `## Archived Phase History` (create at the end of the file if absent).
-
-4. Rules:
-   - Do NOT delete any content — only move older entries to Archive sections.
-   - Archive sections are kept in this file; they are not required reading for normal operation.
-   - After compaction, `## Summary State` must fit within ~50 lines.
-
----
+1. After `## Current State`, update or insert a self-contained `## Summary State`
+   of at most 50 lines with phase, next task, active profiles and status,
+   P1/P2 counts, test baseline and latest applicable evaluation.
+2. Keep the latest five tasks and two phase summaries in their active sections.
+   Move older entries to `## Archived Tasks` and `## Archived Phase History` at
+   the end of this file. Create those sections as needed. Preserve all history
+   here. Read archived entries only when relevant.
 
 ## Instructions for Codex
 
-Read these instructions every time you pick up a task. Do not skip steps.
+Follow these steps on every task.
 
 ### Pre-Task Protocol (mandatory — do not skip)
 
-1. **Read the orchestrator's inline task digest first** — assignment, acceptance criteria, file scope, dependency facts, and applicable rules should already be summarized there.
-2. **Read `docs/tasks.md` for the current task entry only** when the digest references details that must be copied exactly.
-3. **Read `docs/IMPLEMENTATION_CONTRACT.md` only if the digest did not inline the applicable rules** or if the task crosses a risky boundary.
-4. **Read Depends-On tasks, `Context-Refs`, and continuity artifacts only when required** — mandatory for architecture changes, risky boundaries, open findings, or tasks where prior interfaces / evidence materially constrain the implementation.
-5. **Run `pytest -q`** — capture the current baseline. Record: `N passing, M failed`. Separate known unrelated failures. Stop when an affected-area or unattributed failure masks this task; do not add new failures to a red baseline.
-6. **Run `ruff check`** — must exit 0. If not, fix ruff issues first. Commit the ruff fix separately with message `chore(lint): resolve ruff issues`. Then re-run the pre-task protocol.
-7. **Apply the test-first decision from the task digest.** Required work follows
-   `docs/prompts/IMPLEMENTER_TDD.md` and captures focused RED then GREEN evidence.
-   Optional or non-applicable work still gives every acceptance criterion a
-   concrete test, verifier, or reviewable evidence. Lean may use a concrete
-   `verify:` command or bounded manual check when full TDD is disproportionate.
+1. Read the inline digest, then the current entry in `docs/tasks.md` for
+   exact details. Read `docs/IMPLEMENTATION_CONTRACT.md` for missing rules
+   or risky boundaries.
+2. Check dependencies, `Context-Refs` and continuity records for architecture,
+   risky changes, open findings or relevant prior interfaces and evidence.
+3. Run `pytest -q`. Record pass/fail counts and known unrelated failures.
+   Stop if affected or unexplained failures mask the task. Add no failures.
+4. Require `ruff check` to exit 0. If it fails, fix lint first in a separate
+   `chore(lint): resolve ruff issues` commit within authorization, then restart.
+5. For required test-first work use `docs/prompts/IMPLEMENTER_TDD.md` and
+   capture focused RED and GREEN results. Otherwise give every criterion a
+   test, verifier or reviewable evidence.
 
 ### During Implementation
 
-- Work on one task at a time.
-- Read only the files you need. Use `grep` to find relevant sections first.
-- Do not modify files outside the task's scope without documenting why.
-- If you discover an interface mismatch or missing dependency, stop and report it. Do not silently patch adjacent tasks.
-- If you supersede a prior decision or close a repeated finding, update `docs/DECISION_LOG.md`, `docs/IMPLEMENTATION_JOURNAL.md`, and `docs/EVIDENCE_INDEX.md` as applicable.
+Work on one task and read only needed files. Stay in scope. Stop and report
+interface mismatches or missing dependencies. When superseding decisions or
+closing repeated findings, update applicable decision, journal and evidence records.
 
 ### Simplicity Constraints
 
-Apply at every task. These are verified by the optional Simplification Pass
-(`/simplify`); violations found after the fact become Codex tasks.
-
-- **No redundant abstraction.** Do not add a class, function, or module whose
-  entire body is a single delegation call with no added logic.
-- **No restatement comments.** Do not write a comment that only paraphrases the
-  line below it. Comments must explain *why*, not *what*.
-- **No premature generalization.** Implement the concrete case the task
-  requires. Do not introduce parameters, strategy objects, or config toggles for
-  hypothetical future callers.
-- **No untestable boilerplate.** Every non-trivial function must be reachable by
-  at least one test. Do not write setup/teardown glue that cannot be exercised.
+Keep code concrete. Avoid pass-through wrappers, restatement comments and
+speculative options. Exercise every nontrivial function in tests, including
+setup and teardown. Record violations found by optional `/simplify` as tasks.
 
 ### Post-Task Protocol
 
-1. Run `pytest -q` — baseline must be ≥ pre-task baseline. If lower, something broke; fix it before committing.
-2. Run `ruff check app/ tests/` — must exit 0.
-3. Run `ruff format --check app/ tests/` — must exit 0.
-4. **If this task has a capability tag** (`rag:*`, `tool:*`, `agent:*`, `plan:*`) — evaluation is required before marking DONE:
-   - Update the relevant evaluation artifact (e.g. `docs/retrieval_eval.md`) with current results.
-   - Compare against baseline. Document any regression in §Regression Notes.
-   - Update `docs/CODEX_PROMPT.md §Evaluation State §Last Evaluation` with the result summary.
-   - Do NOT return `IMPLEMENTATION_RESULT: DONE` until this is complete. The Orchestrator will verify it.
-5. Update this file (`docs/CODEX_PROMPT.md`):
-   - New baseline (number of passing tests)
-   - Move this task to "Completed Tasks"
-   - Set "Next Task" to the next task
-   - Add any new open findings discovered during this task
-6. Verify your completion claims against repo state:
-   - `git diff --name-only` includes every file you claim to have changed.
-   - Created files exist.
-   - Deleted files are absent and shown as deleted in the diff.
-   - Tests you claim to have run are listed with exact commands.
-   - Required test-first work includes the expected RED signal and subsequent
-     GREEN command evidence.
-   - Risky writes include enough before/after evidence for the Orchestrator or reviewer to reconstruct the state change.
-7. Commit with format: `type(scope): description` — one logical change per commit.
-8. If the task produced multiple logical changes (migration + service + tests), use multiple commits.
+1. Rerun `pytest -q`. Fix any drop in passing tests before committing.
+   Require `ruff check app/ tests/` and `ruff format --check app/ tests/` to exit 0.
+2. For `rag:*`, `tool:*`, `agent:*` or `plan:*` evaluate before DONE. Update the
+   evaluation artifact, compare with baseline, record regressions in Regression
+   Notes and refresh Last Evaluation. The orchestrator checks completion.
+3. Update baseline, completed tasks, next task and open findings here.
+4. Verify changed paths with `git diff --name-only` and file existence, including
+   additions and deletions. Give exact test commands and required RED/GREEN
+   results. Preserve before/after evidence for risky writes.
+5. When authorized, commit each logical change separately using the format below.
 
 ### Return Format
 

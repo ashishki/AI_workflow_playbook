@@ -88,6 +88,9 @@ def test_init_verify_failure_fix_and_fresh_session_handoff(tmp_path: Path) -> No
 
 
 def test_retrofit_preserves_owner_instructions_and_contract_mode(tmp_path: Path) -> None:
+    index = tmp_path / 'docs/README.md'
+    index.parent.mkdir()
+    index.write_text('# Owner navigation\n')
     for name in ('AGENTS.md', 'CLAUDE.md'):
         (tmp_path / name).write_text('Existing owner instruction\n')
     result = initialize(tmp_path, '--mode', 'standard', '--retrofit')
@@ -104,6 +107,8 @@ def test_retrofit_preserves_owner_instructions_and_contract_mode(tmp_path: Path)
         assert 'docs/PLAYBOOK_GUIDE.md' in content
     assert not (tmp_path / 'PLAYBOOK.md').exists()
     assert not (tmp_path / 'docs/CONTRACT_LITE.md').exists()
+    assert index.read_text() == '# Owner navigation\n'
+    assert not (tmp_path / 'docs/CODEX_PROMPT.md').exists()
 
 
 @pytest.mark.skipif(sys.platform == 'win32', reason='POSIX hook execution')

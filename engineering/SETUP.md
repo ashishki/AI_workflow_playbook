@@ -84,9 +84,10 @@ With external `--artifact-dir` logs, RAG comparison inputs and results stay
 in the project's local artifacts so their hash references remain resolvable.
 
 [Historical reports](../reports/README.md) preserve earlier decisions and
-runs. Root ripgrep searches skip bulky experiment outputs via `.rgignore`.
-Use `rg --no-ignore 'pattern' reports/` to search them explicitly. Git,
-the verification tools and existing evidence paths are unaffected.
+runs. Root ripgrep searches skip large runs, old Markdown snapshots and
+the historical task ledger via `.rgignore`. To include them, run
+`rg --no-ignore 'pattern' reports/ archive/ docs/vnext/history/ docs/tasks.md`.
+Git, verification tools and evidence paths are unaffected.
 
 ## Evidence
 

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -24,6 +25,28 @@ def passing_verify_argv() -> str:
     return json.dumps(["{python}", "-c", "raise SystemExit(0)"])
 
 
+def assert_project_navigation(target: Path, project_name: str) -> None:
+    docs = target / "docs"
+    assert "docs/IMPLEMENTATION_CONTRACT.md" in (target / "AGENTS.md").read_text(encoding="utf-8")
+    index = (docs / "README.md").read_text(encoding="utf-8")
+    assert index.splitlines()[0] == f"# {project_name}"
+    assert "scaffold placeholder" not in index and "{{" not in index
+    links = set(re.findall(r"\]\(([^)]+)\)", index))
+    assert {"tasks.md", "PROJECT_BRIEF.md", "IMPLEMENTATION_CONTRACT.md", "CODEX_PROMPT.md"} <= links
+    for link in links:
+        assert (docs / link).resolve().is_relative_to(target)
+        assert (docs / link).is_file(), link
+    state = (docs / "CODEX_PROMPT.md").read_text(encoding="utf-8")
+    next_task = state.split("## Next Task\n", 1)[1].split("\n## ", 1)[0]
+    assert "T01" in next_task and "docs/tasks.md" in next_task and "Project Skeleton" not in next_task
+    rendered = subprocess.run(
+        [sys.executable, "tools/render_codex_exec_prompt.py", "--root", ".", "--task", "T02",
+         "--role", "test_critic"],
+        cwd=target, capture_output=True, text=True, check=True,
+    )
+    assert state.strip() in rendered.stdout
+
+
 def test_lean_core_is_minimal_and_valid(tmp_path: Path) -> None:
     target = tmp_path / "lean-core"
     result = run_init(
@@ -43,10 +66,11 @@ def test_lean_core_is_minimal_and_valid(tmp_path: Path) -> None:
     )
 
     assert result.returncode == 0, result.stderr
-    assert (target / "AGENTS.md").exists()
+    assert "docs/CONTRACT_LITE.md" in (target / "AGENTS.md").read_text(encoding="utf-8")
     assert (target / "docs/tasks.md").exists()
     assert (target / "docs/CONTRACT_LITE.md").exists()
     assert (target / "docs/PROBLEM_FIT.md").exists()
+    assert not (target / "docs/README.md").exists()
     assert (target / "tools/verify_project.py").exists()
     assert (target / "tools/resolve_release_readiness.py").exists()
     assert (target / ".playbook/project_verification.json").exists()
@@ -124,6 +148,7 @@ def test_standard_compact_design_creates_draft_and_design_required_state(tmp_pat
     )
 
     assert result.returncode == 0, result.stderr
+    assert_project_navigation(target, "Standard Compact")
     assert "feature_workflow.py --root . draft --task <task-id> --feature-id F01" in result.stdout
     assert (target / "docs/design/F01.md").exists()
     assert (target / "tools/feature_workflow.py").exists()
@@ -194,6 +219,7 @@ def test_strict_designed_slices_requires_human_design_approval(tmp_path: Path) -
     )
 
     assert result.returncode == 0, result.stderr
+    assert_project_navigation(target, "Strict Designed")
     registry = json.loads((target / "docs/design/F01.design.json").read_text(encoding="utf-8"))
     assert registry["approval_policy"] == "human_required"
     readiness = json.loads((target / ".playbook/readiness_state.json").read_text(encoding="utf-8"))
