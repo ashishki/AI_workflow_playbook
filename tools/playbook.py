@@ -11,13 +11,14 @@ import subprocess
 import sys
 
 try:
-    from . import check_maintainability, practice_library, project_connection, playbook_validate, spec_trace
+    from . import check_maintainability, practice_library, project_connection, playbook_validate, spec_trace, spec_evidence
 except ImportError:
     import check_maintainability
     import practice_library
     import project_connection
     import playbook_validate
     import spec_trace
+    import spec_evidence
 
 SOURCE = Path(__file__).resolve().parents[1]
 STATE_FILES = ('AGENTS.md', 'docs/tasks.md', 'docs/CODEX_PROMPT.md',
@@ -161,6 +162,9 @@ def inspect_project(root: Path) -> dict:
     if maintainability.get('status') in ('stop_ship', 'review_required', 'advisory'):
         actions.append(f"Recorded maintainability: {maintainability['status']}. Inspect the report, address findings "
                        "and recheck against the intended base. Complete any required review.")
+    specification = spec_trace.session_summary(root)
+    if specification and specification['status'] != 'verified':
+        actions.append('Inspect spec trace and rerun verify --spec for incomplete or stale requirements.')
     actions.append(tasks['next_action'])
     return {
         'schema_version': 'playbook.session_snapshot.v1',
@@ -172,6 +176,7 @@ def inspect_project(root: Path) -> dict:
                        and project_file(root, 'tools/verify_project.py').is_file()),
         'state_files': state_files, 'verification': verification, 'maintainability': maintainability,
         'connection': connection, 'tasks': tasks, 'next_actions': actions,
+        **({'specification': specification} if specification else {}),
     }
 
 
@@ -220,6 +225,10 @@ def render_handoff(snapshot: dict) -> str:
         lines += ['', '## Last maintainability check', '', f"{report['state']}: `{report['path']}`",
                   f"Recorded status: {report['status']}. Comparison base: {report['base_commit'] or 'unknown'}.",
                   'This separate report may predate the current work or the latest project verification.']
+    if specification := snapshot.get('specification'):
+        lines += ['', '## Specification', '', f"Evidence: {specification['status']}"]
+        lines.extend(f"- {key}: {value}" for key, value in specification['criteria'].items())
+        lines.extend(f"- {item}" for item in specification['issues'])
     lines += ['', '## Next session', '',
               *[f'- {a}' for a in snapshot['next_actions']], '',
               'Task statuses are read from existing records, not independently accepted here.',
@@ -268,6 +277,7 @@ def main(argv: list[str] | None = None) -> int:
         child.add_argument('--root', type=Path, default=Path('.'), help='Target project directory.')
         if command == 'verify':
             check_maintainability.add_options(child)
+            child.add_argument('--spec', action='store_true', help='Require current evidence per linked test case.')
         if command == 'status':
             child.add_argument('--json', action='store_true', help='Emit structured snapshot metadata.')
         if command == 'handoff':
@@ -304,13 +314,24 @@ def main(argv: list[str] | None = None) -> int:
                                  'for Playbook source use tools/verify_playbook.py.')
             if args.base is None and (args.tool or args.python_root or args.task):
                 parser.error('verify requires --base REF when requesting maintainability checks.')
+            if args.spec:
+                links = spec_trace.check(root)
+                if links["issues"]:
+                    print(spec_trace.render(links))
+                    return 1
+                started = spec_evidence.begin(root, links["criteria"], args.base, RESULT)
             project_exit = subprocess.run([sys.executable, str(verifier), '--root', str(root)],
                                           cwd=root, check=False).returncode
-            if args.base is None:
-                return project_exit
-            report = project_file(root, MAINTAINABILITY_RESULT)
-            review_exit = check_maintainability.run_check(args, str(report))
-            return project_exit or review_exit
+            spec_exit = review_exit = 0
+            if args.spec:
+                spec_evidence.finish(root, started, RESULT, project_exit)
+                traced = spec_trace.trace(root)
+                print(spec_trace.render(traced))
+                spec_exit = int(traced["status"] != "verified")
+            if args.base is not None:
+                report = project_file(root, MAINTAINABILITY_RESULT)
+                review_exit = check_maintainability.run_check(args, str(report))
+            return project_exit or spec_exit or review_exit
         snapshot = inspect_project(root)
         content = (json.dumps(snapshot, indent=2, ensure_ascii=False) + '\n'
                    if args.command == 'status' and args.json else render_handoff(snapshot))

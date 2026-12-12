@@ -7,10 +7,11 @@ from pathlib import Path
 import re
 
 if __package__:
-    from . import git_changes, playbook_validate
+    from . import git_changes, playbook_validate, spec_evidence
 else:
     import git_changes
     import playbook_validate
+    import spec_evidence
 
 
 CONFIG = ".playbook/project_verification.json"
@@ -157,6 +158,9 @@ def check(root):
             for line, _, message in block.parse_findings:
                 issues.append(f"{TASKS}:{line}: {message}")
             try:
+                # Historical Evidence can fill a display field, never an executable task check.
+                if sum(bool(playbook_validate.listify(block.fields.get(k))) for k in ("verify", "test")) != 1:
+                    raise ValueError("declare exactly one task-level Verification or Test")
                 bind(root, row, task, criterion, checks)
             except (ValueError, SyntaxError, OSError) as exc:
                 issues.append(f"{row['id']} in {block.task_id}: {exc}")
@@ -196,7 +200,7 @@ def case_outcome(selector, argv, stdout, stderr):
     return "failed"
 
 
-def observed(root, row, checks, results):
+def observed(root, row, checks, results, logs):
     key = row["check"]
     result = results.get(key)
     if not result:
@@ -211,17 +215,35 @@ def observed(root, row, checks, results):
             for arg in configured["argv"]]
     if actual != argv or configured.get("cwd", ".") != result.get("cwd"):
         return "unknown"
-    streams = []
-    for field in ("stdout_ref", "stderr_ref"):
-        ref = result.get(field)
-        if playbook_validate.artifact_ref_findings(root, ref, field):
-            return "invalid"
-        streams.append(read(root, ref["path"], 8_000_000))
-    outcome = case_outcome(row["test"], argv, *streams)
-    if outcome == "passed" and (result.get("passed") is not True or result.get("exit_code") != 0
-                                or result.get("timed_out") or result.get("skipped") is not False):
-        return "failed"
-    return outcome
+    if key not in logs:
+        streams = []
+        for field in ("stdout_ref", "stderr_ref"):
+            ref = result.get(field)
+            if playbook_validate.artifact_ref_findings(root, ref, field):
+                return "invalid"
+            streams.append(read(root, ref["path"], 8_000_000))
+        logs[key] = streams
+    return case_outcome(row["test"], argv, *logs[key])
+
+
+def check_passed(result):
+    return (result.get("passed") is True and result.get("exit_code") == 0
+            and not result.get("timed_out") and result.get("skipped") is False)
+
+
+def required_results_ok(root, checks, results, issues):
+    for key, config in checks.items():
+        if not config.get("required", True):
+            continue
+        result = results.get(key, {})
+        if (result.get("passed") is not True or result.get("skipped") is not False
+                or result.get("timed_out") or result.get("exit_code") != config.get("expected_exit_code", 0)):
+            return False
+        for field in ("stdout_ref", "stderr_ref"):
+            if playbook_validate.artifact_ref_findings(root, result.get(field), field):
+                issues.append(f"Invalid {field} for required check {key}")
+                return False
+    return True
 
 
 def trace(root):
@@ -231,14 +253,20 @@ def trace(root):
         return report
     checks = checks_by_id(load(root, CONFIG, "playbook.project_verification.v1"))
     results = {}
+    suite_ok = False
     if git_changes.literal_path(root, RESULT).exists():
         verification = load(root, RESULT, "playbook.project_verification_result.v1")
         results = checks_by_id(verification)
+        suite_ok = (verification.get("configuration_errors") == [] and verification.get("required_failures") == 0
+                    and required_results_ok(root, checks, results, report["issues"]))
+    logs = {}
     for row in report["criteria"]:
-        outcome = observed(root, row, checks, results)
+        outcome = observed(root, row, checks, results, logs)
+        row["check_passed"] = check_passed(results.get(row["check"], {}))
         row["observed"] = outcome
         row["status"] = "unknown" if outcome == "passed" else outcome
     report["status"] = "incomplete"
+    spec_evidence.assess(root, report, RESULT, suite_ok)
     return report
 
 
@@ -248,5 +276,21 @@ def render(report):
         parts = [row["id"], row.get("task"), row.get("slice_id"), row.get("test"), row.get("check"),
                  row.get("status")]
         lines.append(" -> ".join(part for part in parts if part))
+        if row.get("changed_inputs"):
+            lines.append("  Changed inputs: " + ", ".join(row["changed_inputs"]))
     lines.extend(report["issues"])
     return "\n".join(lines)
+
+
+def session_summary(root):
+    """Limit handoff data to IDs and state. Projects without specs stay untouched."""
+    folder = root / "docs/specs"
+    if not (root / spec_evidence.RECORD).exists() and not (
+            folder.resolve() == folder and any(folder.glob("*.spec.md"))):
+        return None
+    try:
+        report = trace(root)
+    except (OSError, ValueError, KeyError, TypeError, RuntimeError) as exc:
+        return {"status": "invalid", "criteria": {}, "issues": [str(exc)]}
+    return {"status": report["status"], "issues": report["issues"],
+            "criteria": {row["id"]: row.get("status", "invalid") for row in report["criteria"]}}
