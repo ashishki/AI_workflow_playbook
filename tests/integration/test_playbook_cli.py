@@ -54,6 +54,7 @@ def test_init_verify_failure_fix_and_fresh_session_handoff(tmp_path: Path) -> No
         assert not (target / retired).exists()
     status = json.loads(cli('status', '--root', target, '--json').stdout)
     assert status['verification']['state'] == 'NOT_RUN'
+    assert status['maintainability']['state'] == 'NOT_RUN'
     # An actual project command fails, then passes after the fixture is fixed.
     (target / 'invoices.json').write_text('["same-request", "same-request"]')
     (target / 'check.py').write_text(
@@ -65,12 +66,17 @@ def test_init_verify_failure_fix_and_fresh_session_handoff(tmp_path: Path) -> No
     recorded = json.loads((target / '.playbook-artifacts/project_verification.json').read_text())
     assert recorded['required_failures'] > 0
     (target / 'invoices.json').write_text('["same-request"]')
+    for command in (('init', '-q'), ('add', '.'),
+                    ('-c', 'user.name=Test', '-c', 'user.email=test@example.invalid', 'commit', '-qm', 'init')):
+        subprocess.run(['git', *command], cwd=target, check=True)
     result = cli('verify', '--root', target)
     assert result.returncode == 0, result.stdout + result.stderr
     # A later edit is not promoted to PASS by the snapshot, even with old success.
     (target / 'invoices.json').write_text('["same-request", "same-request"]')
     status = json.loads(cli('status', '--root', target, '--json').stdout)
     assert status['verification']['state'] == 'RECORDED_UNVALIDATED'
+    assert status['verification']['head_relation'] == 'same'
+    assert any('working tree' in action for action in status['next_actions'])
     handoff = tmp_path / 'handoff.md'
     result = cli('handoff', '--root', target, '--output', handoff)
     assert result.returncode == 0, result.stderr

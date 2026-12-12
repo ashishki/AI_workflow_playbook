@@ -115,6 +115,11 @@ Give your coding agent this request, adapted to the task:
    declared commands and any existing contract checks. Inspect those commands before running
    an unfamiliar repository. It returns the verifier's exit code and writes
    `.playbook-artifacts/project_verification.json` in the target.
+   For a Git change, add `--base REF` to compare against the PR target or the
+   commit recorded at task start. The [maintainability guide](../docs/maintainability.md)
+   covers findings, review, optional Python checks and CI. For example, run
+   `python3 tools/playbook.py verify --root ../my-project --base origin/master`
+   when the target branch is `master`. Use the actual base for the project.
 4. Run independent review when required by the project, using its existing
    [Role Runner](../tools/README.md#design-and-review). Fix findings and recheck
    the affected behavior. A review request is not a completed review.

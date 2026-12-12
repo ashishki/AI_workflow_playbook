@@ -90,3 +90,24 @@ def test_skill_security_gate_no_skills_ok(tmp_path: Path) -> None:
 
     assert result.returncode == 0
     assert "0 skills" in result.stdout
+
+
+def test_unapproved_host_skills_are_blocked_even_when_only_codex_is_present(tmp_path: Path) -> None:
+    command = [
+        sys.executable, str(ROOT / "tools/skill_security_gate.py"),
+        "--root", str(tmp_path), "--discover-agent-skills",
+        "--scanner-command", str(tmp_path / "no-scanner"),
+    ]
+    for host in (".agents", ".claude"):
+        skill = tmp_path / host / "skills" / "example"
+        skill.mkdir(parents=True)
+        template = skill / "SKILL.md.example"
+        template.write_text("# Inactive host template\n", encoding="utf-8")
+        inactive = subprocess.run(command, capture_output=True, text=True)
+        assert inactive.returncode == 0
+        assert "0 skills" in inactive.stdout
+        active = template.rename(skill / "SKILL.md")
+        result = subprocess.run(command, capture_output=True, text=True)
+        assert result.returncode == 1
+        assert "missing trust record" in result.stdout
+        active.unlink()

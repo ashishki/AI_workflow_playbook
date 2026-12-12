@@ -1062,6 +1062,29 @@ Last updated: {{DATE}}
     )
 
 
+def add_workflow_tools(args: argparse.Namespace, target: Path, result: CopyResult) -> None:
+    for tool_name in (
+        "approve_feature_design.py",
+        "codex_role_run_lib.py",
+        "feature_review_policy.py",
+        "feature_workflow.py",
+        "check_maintainability.py",
+        "git_changes.py",
+        "python_maintainability.py",
+        "import_cycles.py",
+        "dependency_checks.py",
+        "receipt_run.py",
+        "run_codex_role.py",
+    ):
+        copy_binary_or_text_file(
+            PLAYBOOK_ROOT / "tools" / tool_name,
+            target / "tools" / tool_name,
+            args.force,
+            args.dry_run,
+            result,
+        )
+
+
 def add_common_files(args: argparse.Namespace, target: Path, replacements: dict[str, str], result: CopyResult) -> None:
     copy_file("templates/AGENTS.md", target / "AGENTS.md", replacements, args.force, args.dry_run, result)
     copy_file("templates/PROJECT_BRIEF.md", target / "docs/PROJECT_BRIEF.md", replacements, args.force, args.dry_run, result)
@@ -1148,28 +1171,7 @@ def add_common_files(args: argparse.Namespace, target: Path, replacements: dict[
         args.dry_run,
         result,
     )
-    for tool_name in (
-        "approve_feature_design.py",
-        "codex_role_run_lib.py",
-        "feature_review_policy.py",
-        "feature_workflow.py",
-        "receipt_run.py",
-        "run_codex_role.py",
-    ):
-        copy_binary_or_text_file(
-            PLAYBOOK_ROOT / "tools" / tool_name,
-            target / "tools" / tool_name,
-            args.force,
-            args.dry_run,
-            result,
-        )
-    copy_binary_or_text_file(
-        PLAYBOOK_ROOT / "tools/check_maintainability.py",
-        target / "tools/check_maintainability.py",
-        args.force,
-        args.dry_run,
-        result,
-    )
+    add_workflow_tools(args, target, result)
     copy_binary_or_text_file(
         PLAYBOOK_ROOT / "tools/resolve_release_readiness.py",
         target / "tools/resolve_release_readiness.py",
@@ -1326,28 +1328,7 @@ def add_lean_core_files(args: argparse.Namespace, target: Path, replacements: di
         args.dry_run,
         result,
     )
-    for tool_name in (
-        "approve_feature_design.py",
-        "codex_role_run_lib.py",
-        "feature_review_policy.py",
-        "feature_workflow.py",
-        "receipt_run.py",
-        "run_codex_role.py",
-    ):
-        copy_binary_or_text_file(
-            PLAYBOOK_ROOT / "tools" / tool_name,
-            target / "tools" / tool_name,
-            args.force,
-            args.dry_run,
-            result,
-        )
-    copy_binary_or_text_file(
-        PLAYBOOK_ROOT / "tools/check_maintainability.py",
-        target / "tools/check_maintainability.py",
-        args.force,
-        args.dry_run,
-        result,
-    )
+    add_workflow_tools(args, target, result)
     copy_binary_or_text_file(
         PLAYBOOK_ROOT / "tools/render_codex_exec_prompt.py",
         target / "tools/render_codex_exec_prompt.py",

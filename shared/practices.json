@@ -6,7 +6,7 @@
       "id": "task-and-proof",
       "when": "Every implementation or behavior change.",
       "skip_when": "Pure discussion with no implementation.",
-      "action": "Read the current task and contract; state acceptance, run meaningful checks, record results and the next step. Use the existing project verifier.",
+      "action": "Read the current task and contract; state acceptance, run meaningful checks, record results and the next step. Use the existing project verifier. For a Git change with a known base, use the pinned Playbook's verify --base REF or standalone maintainability --base REF. Resolve blocking findings and obtain any required review. On a second distinct occurrence of the same defect, record both examples and propose a regression test, lint rule or API change.",
       "sources": [
         "docs/testing/test_first_protocol.md",
         "docs/runtime_verification_protocol.md"
@@ -129,6 +129,8 @@
       "skip_when": "Speculative refactoring during an unrelated fix.",
       "action": "Use the simplification review to identify deletions and consolidate owners. Implement accepted findings through normal tasks.",
       "sources": [
+        "docs/maintainability.md",
+        "templates/FAILURE_PATTERN_LOG.md",
         "prompts/audit/PROMPT_SIMPLIFY.md",
         "templates/skills/simplification_skill.md"
       ]

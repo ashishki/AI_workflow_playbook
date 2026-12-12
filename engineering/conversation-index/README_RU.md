@@ -81,10 +81,13 @@ prompt/last_assistant_message из JSON hook payload. Потерянные со�
 
 ## Skill в этом checkout
 
-Проектные entrypoints находятся в `.agents/skills/playbook-conversation-index/`
-для Codex и `.claude/skills/playbook-conversation-index/` для Claude Code.
-Они ссылаются на общий `SKILL.md` и CLI в этом каталоге. Перезапустите host,
-если он не обнаружил skill, и проверьте discovery отдельной сессией: наличие
-файлов само по себе не доказывает обнаружение или выполнение. Для другого
-проекта используйте проверенный закреплённый checkout и его собственную политику
-подключения skills; эти entrypoints не устанавливаются глобально.
+CLI доступен отдельно. В каталогах `.agents/skills/playbook-conversation-index/`
+и `.claude/skills/playbook-conversation-index/` лежат неактивные шаблоны
+`SKILL.md.example`. Они ссылаются на общий `SKILL.md` и код в этом каталоге.
+[Решение о доверии](../../docs/security/skills/playbook-conversation-index/TRUST_RECORD.md)
+пока не принято. Прежде чем включать навык, проверьте шаблон и весь код,
+на который он ссылается. После одобрения создайте из шаблона `SKILL.md`
+только для выбранного хоста и запустите из корня репозитория
+`python3 tools/skill_security_gate.py --root . --discover-agent-skills`.
+Проверьте обнаружение навыка в новой сессии. Импорт истории, подключение
+хуков и отправка данных провайдеру требуют отдельных разрешений.

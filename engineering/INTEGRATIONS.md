@@ -53,9 +53,10 @@ python engineering/addons/bundle.py build --host codex --output /tmp/playbook-ad
 
 `doctor` checks executable presence only. Before installation, apply the target
 project's [skill trust policy](../docs/external_skill_security_policy.md) to the
-exact selected source and generated package. Pin the source commit. For Codex,
-pass each `.agents/skills/<name>` explicitly to `skill_security_gate.py`; its
-existing automatic discovery does not inspect that directory.
+exact selected source and generated package. Pin the source commit. Use
+`python tools/skill_security_gate.py --root /path/to/project --discover-agent-skills`
+to check both installed host directories. Use `--skill` to check a candidate
+bundle before installation.
 
 ```bash
 # Plan only, after reviewing the selected package and project trust requirements.
@@ -71,8 +72,11 @@ python engineering/addons/bundle.py verify --host codex --project /path/to/proje
 Use `--host claude` for Claude Code. Select skills explicitly; omission selects
 all four. `verify` compares packaged bytes, not host behavior or trust approval.
 The previous [addon reference](addons/README_RU.md) is archived.
-The conversation-index host files in this repository are thin references to one
-canonical skill, not duplicated implementations; they do not import histories.
+
+Conversation Index remains available as a local CLI. Both host references ship
+as inactive `SKILL.md.example` templates while the [trust decision](../docs/security/skills/playbook-conversation-index/TRUST_RECORD.md)
+is pending. Review the referenced code as well as the template before enabling
+either host. No history import, hook or remote provider is authorized by setup.
 
 The old `playbook-native` plugin is [retired](../archive/README.md). It is not the
 installation path for these engineering integrations.

@@ -18,6 +18,7 @@ try:
     import create_feature_design
     import feature_design_lib
     import feature_review_policy
+    import git_changes
     import planning_depth
     import playbook_validate
     import render_codex_exec_prompt
@@ -29,6 +30,7 @@ except ImportError:  # pragma: no cover
         create_feature_design,
         feature_design_lib,
         feature_review_policy,
+        git_changes,
         planning_depth,
         playbook_validate,
         render_codex_exec_prompt,
@@ -109,32 +111,6 @@ def require_clean_tree(root: Path, *, allow_playbook_artifacts: bool = True) -> 
     ]
     if dirty:
         raise SystemExit("clean Git working tree is required; dirty paths: " + ", ".join(dirty))
-
-
-def changed_files_since(root: Path, base_commit: str) -> list[str]:
-    files: set[str] = set()
-    code, stdout = git(root, ["diff", "--name-only", base_commit, "--"])
-    if code == 0:
-        files.update(line.strip() for line in stdout.splitlines() if line.strip())
-    other_code, other_stdout = git(root, ["ls-files", "--others", "--exclude-standard"])
-    if other_code == 0:
-        files.update(line.strip() for line in other_stdout.splitlines() if line.strip())
-    return sorted(files)
-
-
-def changed_lines_since(root: Path, base_commit: str) -> int:
-    code, stdout = git(root, ["diff", "--numstat", base_commit, "--"])
-    if code != 0:
-        return 0
-    total = 0
-    for line in stdout.splitlines():
-        parts = line.split("\t")
-        if len(parts) < 3:
-            continue
-        for value in parts[:2]:
-            if value.isdigit():
-                total += int(value)
-    return total
 
 
 def rel_or_none(root: Path, path: Path) -> str:
@@ -706,7 +682,15 @@ def cmd_review(args: argparse.Namespace) -> int:
         return 1
     _registry, design, _findings = load_design(root, args.feature_id)
     slice_item = feature_design_lib.find_slice(design, args.slice_id) if args.slice_id else None
-    report = feature_review_policy.report(feature_id=args.feature_id, design=design, slice_item=slice_item)
+    result = {}
+    if slice_item is not None:
+        path = slice_artifact_dir(root, args.feature_id, args.slice_id) / "slice_result.json"
+        if path.is_file():
+            result = read_json(path)
+    report = feature_review_policy.report(
+        feature_id=args.feature_id, design=design, slice_item=slice_item,
+        maintainability_report=result.get("maintainability"), scope_findings=result.get("scope_findings"),
+    )
     phase = "slice" if slice_item is not None else "design"
     roles = {str(item.get("role")) for item in report["reviews"]}
     if args.role != "auto":
@@ -774,9 +758,10 @@ def manifest_files_current(root: Path, manifest: dict[str, Any]) -> tuple[bool, 
         if not isinstance(item, dict):
             problems.append("invalid manifest file entry")
             continue
-        raw_path = str(item.get("path", "")).strip()
-        path = feature_design_lib.safe_repo_path(root, raw_path)
-        if path is None:
+        raw_path = str(item.get("path", ""))
+        try:
+            path = git_changes.literal_path(root, raw_path)
+        except (OSError, ValueError, RuntimeError):
             problems.append(f"unsafe manifest path: {raw_path}")
             continue
         state = str(item.get("state", "present"))
@@ -787,13 +772,6 @@ def manifest_files_current(root: Path, manifest: dict[str, Any]) -> tuple[bool, 
         if not path.exists():
             problems.append(f"manifest file missing: {raw_path}")
             continue
-        if path.is_symlink():
-            resolved = path.resolve()
-            try:
-                resolved.relative_to(root.resolve())
-            except ValueError:
-                problems.append(f"manifest symlink escapes repository: {raw_path}")
-                continue
         if not path.is_file():
             problems.append(f"manifest path is not a regular file: {raw_path}")
             continue
@@ -1048,15 +1026,16 @@ def cmd_context(args: argparse.Namespace) -> int:
     return 0
 
 
-def scope_findings(root: Path, base_commit: str, slice_item: dict[str, Any], feature_id: str) -> list[dict[str, Any]]:
-    files = [
-        path
-        for path in changed_files_since(root, base_commit)
-        if not path.startswith(".playbook-artifacts/")
-        and path != f"docs/design/{feature_id}.design.json"
-        and path != f"docs/design/{feature_id}.md"
-        and "__pycache__/" not in path
-    ]
+def slice_changes(root: Path, base_commit: str, feature_id: str) -> git_changes.Changes:
+    design_paths = {f"docs/design/{feature_id}.design.json", f"docs/design/{feature_id}.md"}
+    return git_changes.changes_since(root, base_commit).excluding(
+        lambda path: path in design_paths or path.startswith(".playbook-artifacts/")
+        or "__pycache__" in Path(path).parts
+    )
+
+
+def scope_findings(changes: git_changes.Changes, slice_item: dict[str, Any]) -> list[dict[str, Any]]:
+    files = changes.files
     findings: list[dict[str, Any]] = []
     outside, forbidden = feature_design_lib.task_files_within_slice(files, slice_item)
     for path in forbidden:
@@ -1064,7 +1043,7 @@ def scope_findings(root: Path, base_commit: str, slice_item: dict[str, Any], fea
     for path in outside:
         findings.append({"severity": "stop_ship", "check_id": "SLICE_OUTSIDE_ALLOWED_FILES", "path": path, "message": f"changed file outside slice allowed files {path}"})
     budget = feature_design_lib.parse_change_budget(slice_item.get("change_budget"))
-    line_delta = changed_lines_since(root, base_commit)
+    line_delta = sum(changes.lines.values())
     if "files" in budget and len(files) > budget["files"]:
         findings.append({"severity": "advisory", "check_id": "SLICE_CHANGE_BUDGET_EXCEEDED", "metric": "files", "actual": len(files), "budget": budget["files"]})
     if "lines" in budget and line_delta > budget["lines"]:
@@ -1072,29 +1051,10 @@ def scope_findings(root: Path, base_commit: str, slice_item: dict[str, Any], fea
     return findings
 
 
-def post_state_manifest(root: Path, feature_id: str, slice_id: str, base_commit: str) -> dict[str, Any]:
+def post_state_manifest(root: Path, feature_id: str, slice_id: str, changes: git_changes.Changes) -> dict[str, Any]:
     files: list[dict[str, Any]] = []
-    for raw_path in changed_files_since(root, base_commit):
-        if (
-            raw_path.startswith(".playbook-artifacts/")
-            or raw_path == f"docs/design/{feature_id}.design.json"
-            or raw_path == f"docs/design/{feature_id}.md"
-            or raw_path.startswith(".git/")
-            or "/.git/" in raw_path
-            or "__pycache__/" in raw_path
-            or raw_path.startswith(".pytest_cache/")
-            or raw_path.startswith(".venv/")
-        ):
-            continue
-        path = feature_design_lib.safe_repo_path(root, raw_path)
-        if path is None:
-            raise SystemExit(f"unsafe changed path: {raw_path}")
-        if path.is_symlink():
-            resolved = path.resolve()
-            try:
-                resolved.relative_to(root.resolve())
-            except ValueError as exc:
-                raise SystemExit(f"symlink changed path escapes repository: {raw_path}") from exc
+    for raw_path in changes.files:
+        path = git_changes.literal_path(root, raw_path)
         if not path.exists():
             files.append({"path": raw_path, "state": "deleted"})
             continue
@@ -1112,7 +1072,7 @@ def post_state_manifest(root: Path, feature_id: str, slice_id: str, base_commit:
         "schema_version": "playbook.slice_post_state_manifest.v1",
         "feature_id": feature_id,
         "slice_id": slice_id,
-        "base_commit": base_commit,
+        "base_commit": changes.base,
         "files": sorted(files, key=lambda item: item["path"]),
         "generated_at": now_utc(),
     }
@@ -1383,7 +1343,11 @@ def validate_candidate_fresh(root: Path, feature_id: str, slice_id: str) -> tupl
         if not ok:
             problems.extend(manifest_problems)
     base_commit = str(candidate.get("base_commit", "")).strip()
-    current_manifest = post_state_manifest(root, feature_id, slice_id, base_commit) if base_commit else {}
+    try:
+        base_commit = git_changes.resolve_base(root, base_commit, exact=True)
+        current_manifest = post_state_manifest(root, feature_id, slice_id, slice_changes(root, base_commit, feature_id))
+    except (OSError, ValueError, RuntimeError) as exc:
+        return candidate, [*problems, f"cannot compare candidate: {exc}"]
     if current_manifest and candidate_diff_sha256(current_manifest) != str(candidate.get("diff_sha256", "")).strip():
         problems.append("current repository state does not match candidate diff hash")
     for ref in candidate.get("verification_refs", []):
@@ -1516,40 +1480,6 @@ def run_structured_verification(root: Path, feature_id: str, slice_id: str, chec
     return results
 
 
-def normalized_maintainability(root: Path, task_id: str, feature_id: str) -> dict[str, Any]:
-    report = check_maintainability.evaluate(root, task_id)
-    implementation_files = [
-        path
-        for path in report.get("changed_files", [])
-        if not str(path).startswith(".playbook-artifacts/")
-        and f"docs/design/{feature_id}.design.json" not in str(path)
-        and f"docs/design/{feature_id}.md" not in str(path)
-        and "__pycache__" not in str(path)
-    ]
-    task = check_maintainability.load_task(root, task_id)
-    budget = feature_design_lib.parse_change_budget(task.get("change_budget"))
-    filtered = []
-    for signal in report.get("signals", []):
-        message = str(signal.get("message", ""))
-        if (
-            f"docs/design/{feature_id}.design.json" in message
-            or f"docs/design/{feature_id}.md" in message
-            or ".playbook-artifacts/" in message
-            or "__pycache__" in message
-        ):
-            continue
-        if (
-            signal.get("check_id") == "MAINTAINABILITY_CHANGE_BUDGET_FILES"
-            and "files" in budget
-            and len(implementation_files) <= budget["files"]
-        ):
-            continue
-        filtered.append(signal)
-    report["signals"] = filtered
-    report["status"] = "stop_ship" if any(s.get("severity") == "stop_ship" for s in filtered) else "advisory" if filtered else "pass"
-    return report
-
-
 def reports_acceptable(root: Path, feature_id: str, reviews: list[dict[str, Any]]) -> tuple[bool, bool, bool, list[dict[str, Any]]]:
     parsed = [parse_review_if_present(root, feature_id, review) for review in reviews]
     blocked = any(item.get("status") == "blocked" for item in parsed)
@@ -1582,10 +1512,20 @@ def cmd_check(args: argparse.Namespace) -> int:
         if not audited_ok:
             print(f"feature_workflow check: {audited_problem}", file=sys.stderr)
             return 1
-    base_commit = str(start.get("base_commit", ""))
-    scope = scope_findings(root, base_commit, slice_item, args.feature_id)
-    verification = run_structured_verification(root, args.feature_id, args.slice_id, list(slice_item.get("verification", [])))
-    maintainability = normalized_maintainability(root, args.task, args.feature_id)
+    try:
+        base_commit = git_changes.resolve_base(root, str(start.get("base_commit", "")), exact=True)
+        verification = run_structured_verification(root, args.feature_id, args.slice_id, list(slice_item.get("verification", [])))
+        changes = slice_changes(root, base_commit, args.feature_id)
+        scope = scope_findings(changes, slice_item)
+        maintainability = check_maintainability.evaluate(
+            root, args.task, changes=changes, python_roots=args.python_root, tools=args.tool,
+        )
+        manifest = post_state_manifest(root, args.feature_id, args.slice_id, changes)
+    except (OSError, ValueError, RuntimeError) as exc:
+        print(f"feature_workflow check: {exc}", file=sys.stderr)
+        return 1
+    if maintainability["status"] == "review_required":
+        maintainability["review_key"] = sha256_json([candidate_diff_sha256(manifest), maintainability])
     maintainability_path = slice_artifact_dir(root, args.feature_id, args.slice_id) / "maintainability.json"
     json_write(maintainability_path, maintainability)
     review_policy = feature_review_policy.report(
@@ -1626,7 +1566,6 @@ def cmd_check(args: argparse.Namespace) -> int:
     else:
         status = "review_passed"
         next_slice_status = "review_passed"
-    manifest = post_state_manifest(root, args.feature_id, args.slice_id, base_commit)
     candidate = write_candidate_result(
         root=root,
         task_id=args.task,
@@ -1662,7 +1601,7 @@ def cmd_check(args: argparse.Namespace) -> int:
         "task_id": args.task,
         "base_commit": base_commit,
         "current_commit": git_commit(root),
-        "changed_files": changed_files_since(root, base_commit),
+        "changed_files": changes.files,
         "scope_findings": scope,
         "verification": verification,
         "optional_verification_advisory": optional_failed,
@@ -1847,6 +1786,7 @@ def build_parser() -> argparse.ArgumentParser:
     context.add_argument("--slice-id", required=True)
     context.add_argument("--task", default="")
     check = sub.add_parser("check")
+    check_maintainability.add_scans(check)
     check.add_argument("--task", required=True)
     check.add_argument("--feature-id", required=True)
     check.add_argument("--slice-id", required=True)

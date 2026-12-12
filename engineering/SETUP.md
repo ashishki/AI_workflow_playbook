@@ -10,8 +10,8 @@ python3 -m venv .venv
 .venv/bin/python -m pip check
 ```
 
-On Windows use `.venv/Scripts/python.exe`. The local requirements include
-pytest, jsonschema and the companion Harness Lab. Do not use global pip or sudo.
+The local requirements include pytest, jsonschema and the companion Harness Lab.
+Do not use global pip or sudo.
 
 ## Offline checks
 
@@ -24,8 +24,14 @@ python tools/verify_playbook.py --root .
 python tools/integrity_check.py --root .
 python engineering/addons/bundle.py check
 python -m unittest discover -s engineering/addons -p 'test_*.py' -v
+python -m unittest discover -s engineering/conversation-index -p 'test_*.py' -v
+python tools/skill_security_gate.py --root . --discover-agent-skills
 git diff --check
 ```
+
+The [engineering CI job](../.github/workflows/playbook-checks.yml) runs the
+core, addon and conversation-index checks together on one runner. The index
+tests use temporary data and simulated providers. No installer is built.
 
 For shared changes the canonical verifier already runs the current pytest track;
 there is no need to run the same full suite twice. The separate pytest command
@@ -64,9 +70,9 @@ python -m unittest discover -s distribution/native -p 'test_*.py' -v
 python -m unittest discover -s distribution/desktop -p 'test_*.py' -v
 ```
 
-The old builders require explicit `--archived-preview`. Active CI does not
-publish Native/Desktop artifacts. [Archive boundaries](../archive/README.md)
-explain why the code paths remain.
+The old builders require explicit `--archived-preview`. Archive checks run
+locally on explicit request. [Archive boundaries](../archive/README.md) explain
+why the code paths remain.
 
 ## Evidence
 

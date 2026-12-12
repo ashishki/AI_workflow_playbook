@@ -49,6 +49,7 @@ python3 tools/playbook.py --help
 | Connect an existing project | [Adopt](engineering/README.md#connect-an-existing-project) · `init --retrofit` | Reviewable changes, preserved project rules and checks |
 | Continue a project | [Resume](engineering/README.md#continue-a-project) · `playbook.py status` | Branch, changes, state locations and recorded verification |
 | Check a change | [Verify](engineering/README.md#implement-and-verify) · `playbook.py verify` | Actual project check output and verification artifacts |
+| Check a branch | [Maintainability](docs/maintainability.md) · `playbook.py maintainability --base REF` | New risks, review requirements and optional Python analysis |
 | End a session | [Hand off](engineering/README.md#hand-off-and-resume) · `playbook.py handoff` | A factual snapshot to accompany the task state |
 | Update the connection | [Update and rollback](engineering/README.md#update-and-rollback) · `update` | Owned-file changes, source pin and recoverable transactions |
 
