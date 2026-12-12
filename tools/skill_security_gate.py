@@ -30,7 +30,7 @@ from pathlib import Path
 from typing import Any
 
 
-DEFAULT_SKILL_DIRS = (".codex/skills", ".claude/skills", "skills")
+DEFAULT_SKILL_DIRS = (".agents/skills", ".codex/skills", ".claude/skills", "skills")
 BLOCKING_SEVERITIES = {"critical", "high"}
 REQUIRED_TRUST_HEADINGS = (
     "## Skill Identity",
@@ -479,7 +479,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--discover-agent-skills",
         action="store_true",
-        help="Discover skills under .codex/skills, .claude/skills, and skills.",
+        help=f"Discover skills under {', '.join(DEFAULT_SKILL_DIRS)}.",
     )
     parser.add_argument(
         "--trust-root",

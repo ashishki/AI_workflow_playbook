@@ -165,8 +165,8 @@ python3 tools/skill_security_gate.py \
   --sarif
 ```
 
-The gate discovers skills under `.codex/skills`, `.claude/skills`, and
-`skills`, requires `docs/security/skills/{skill-name}/TRUST_RECORD.md`, and
+The gate discovers skills under `.agents/skills`, `.codex/skills`, `.claude/skills`
+and `skills`. It requires `docs/security/skills/{skill-name}/TRUST_RECORD.md`, and
 runs `skillspector scan` when skills are present. Repositories with no external
 skills pass without requiring SkillSpector.
 
