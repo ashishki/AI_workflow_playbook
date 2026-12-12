@@ -56,6 +56,12 @@
       ]
     },
     {
+      "id": "spec",
+      "guides": ["docs/specifications.md", "tools/README.md"],
+      "implementation": ["tools/playbook.py", "tools/spec_trace.py", "tools/playbook_validate.py", "schemas/task.schema.json"],
+      "verification": ["tests/integration/test_spec_cli.py", "tests/unit/test_playbook_validate.py"]
+    },
+    {
       "id": "maintainability",
       "guides": ["docs/maintainability.md", "tools/README.md"],
       "implementation": [
