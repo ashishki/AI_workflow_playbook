@@ -1,6 +1,7 @@
 name: Playbook Checks
 
 on:
+  workflow_dispatch:
   push:
     branches: ["master", "main"]
   pull_request:
@@ -58,6 +59,25 @@ jobs:
           else
             exit "$result"
           fi
+
+      - name: Check submitted whitespace
+        run: |
+          # On PR updates "before" is the previous topic head, not the target.
+          base=$(python -c 'import json,sys; e=json.load(sys.stdin); print(e["pull_request"]["base"]["sha"] if "pull_request" in e else e.get("before", ""))' < "$GITHUB_EVENT_PATH")
+          if [ -z "$base" ] || ! git cat-file -e "$base^{commit}" 2>/dev/null; then
+            base=HEAD^
+          fi
+          git diff --check "$base" HEAD
+
+      - name: Check engineering addons
+        run: |
+          python -m unittest discover -s engineering/addons -p "test_*.py" -v
+          python engineering/addons/bundle.py check
+
+      - name: Check conversation index with local fixtures
+        run: |
+          python -m compileall -q engineering/conversation-index
+          python -m unittest discover -s engineering/conversation-index -p "test_*.py" -v
 
       - name: Canonical playbook verification
         run: python tools/verify_playbook.py --root .

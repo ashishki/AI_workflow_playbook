@@ -1,6 +1,6 @@
 # Current scope and evidence
 
-Updated: 2026-12-11. One engineering Playbook for starting or connecting a
+Updated: 2026-12-12. One engineering Playbook for starting or connecting a
 project, implementing a change, checking it and handing state to the next session.
 
 ## Implemented
@@ -21,6 +21,12 @@ parser. It now supports:
 - [Maintainability checks](maintainability.md) for Git changes from a known
   base, integrated with slice reviews and available through `verify --base`.
   Optional Python checks compare imports, dependency usage and dead code.
+- One [engineering CI job](../.github/workflows/playbook-checks.yml) with the
+  project verifier, addon tests and offline conversation-index checks. OS
+  matrices and desktop packaging are outside the delivery scope.
+- Conversation Index host references ship as templates pending a
+  [trust decision](security/skills/playbook-conversation-index/TRUST_RECORD.md).
+  The opt-in CLI remains available. Skill discovery checks both host directories.
 - A [complete runnable example](../examples/engineering/README.md) and five
   [selection scenarios](../evals/practice_selection/README.md) using Harness Lab.
 
@@ -76,8 +82,8 @@ declarations. No check was removed or weakened.
 ## Evidence limits and remaining work
 
 The local example and scorer tests exercise mechanisms. Actual automatic
-selection in new Codex/Claude sessions, real browser eval runs, independent review,
-clean-machine coverage and measured user benefit remain **NOT_RUN**. The trial
+selection in new Codex/Claude sessions, real browser eval runs,
+independent review and measured user benefit remain **NOT_RUN**. The trial
 was project connection and verification, not a business-feature implementation
 or a productivity comparison. Recorded task statuses are not review approval.
 
