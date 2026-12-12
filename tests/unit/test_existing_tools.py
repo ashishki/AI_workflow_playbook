@@ -111,3 +111,26 @@ def test_unapproved_host_skills_are_blocked_even_when_only_codex_is_present(tmp_
         assert result.returncode == 1
         assert "missing trust record" in result.stdout
         active.unlink()
+
+
+def test_negative_verification_requires_the_intended_error(tmp_path):
+    from tools.verify_playbook import run_check
+    for script, passed in [
+        ("print('FAIL: project_verification exit=7'); raise SystemExit(1)", True),
+        ("print('FAIL: project_verification exit=70'); raise SystemExit(1)", False),
+        ("raise RuntimeError('unrelated crash')", False),
+        ("print('FAIL: project_verification exit=7')", False),
+    ]:
+        check = run_check(tmp_path, tmp_path, "negative", [sys.executable, "-c", script],
+                          expected_failure="FAIL: project_verification exit=7")
+        assert check.passed is passed
+
+
+def test_ordinary_outputs_stay_out_of_historical_reports(tmp_path):
+    from tools import skill_security_gate
+    output = tmp_path / ".playbook-artifacts"
+    result = subprocess.run([sys.executable, ROOT / "tools/cost_rollup.py"], cwd=tmp_path, capture_output=True)
+    assert result.returncode == 0, result.stderr
+    assert (output / "ai_cost_rollup.md").is_file()
+    assert not (tmp_path / "reports").exists()
+    assert skill_security_gate.build_parser().parse_args([]).reports_dir == ".playbook-artifacts/skill-security"

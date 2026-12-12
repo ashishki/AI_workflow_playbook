@@ -40,6 +40,7 @@ BASE_PRACTICES = ('task-and-proof', 'handoff')
 
 def guide(root: Path, *, portable: bool = False, enabled=None) -> str:
     enabled = set(BASE_PRACTICES if enabled is None else enabled)
+    entries = catalogue(root)
     lines = ['# Choose practices for the current task', '',
              'Read the task and project contract first. Choose from actual behavior and scope,',
              'not keywords or the repository name. State your selection briefly. A prose-only',
@@ -53,10 +54,10 @@ def guide(root: Path, *, portable: bool = False, enabled=None) -> str:
              'Keep existing approvals; record unavailable live checks as NOT_RUN. Never load the',
              'entire library for a small task. Optional procedures are not prerequisites by name.', '',
              '| Practice | Apply when | Skip when | Local |', '|---|---|---|---|']
-    for e in catalogue(root):
+    for e in entries:
         local = 'enabled' if e['id'] in enabled else 'on demand'
         lines.append(f"| {e['id']} | {e['when']} | {e['skip_when']} | {local} |")
-    for e in catalogue(root):
+    for e in entries:
         if e['id'] not in enabled:
             continue
         lines += ['', f"## {e['id']}", '', e['action'], '']

@@ -7,7 +7,6 @@ import argparse
 import datetime as dt
 import hashlib
 import json
-import os
 import re
 import shlex
 import shutil
@@ -16,15 +15,11 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
-try:
-    from . import practice_library
-except ImportError:
-    import practice_library
-
-try:
+if __package__:
+    from . import planning_depth as planning_depth_rules, practice_library
+else:
     import planning_depth as planning_depth_rules
-except ImportError:  # pragma: no cover
-    planning_depth_rules = None  # type: ignore[assignment]
+    import practice_library
 
 
 PLAYBOOK_ROOT = Path(__file__).resolve().parents[1]
@@ -724,310 +719,6 @@ def chmod_executable(path: Path) -> None:
     path.chmod(mode | 0o111)
 
 
-def verify_project_script() -> str:
-    return """#!/usr/bin/env python3
-\"\"\"Generated project verification entrypoint.\"\"\"
-
-from __future__ import annotations
-
-import argparse
-import hashlib
-import json
-import os
-import platform
-import subprocess
-import sys
-from datetime import datetime, timezone
-from pathlib import Path
-from typing import Any
-
-
-SHELL_NAMES = {"sh", "bash", "zsh", "fish", "cmd", "cmd.exe", "powershell", "powershell.exe", "pwsh", "pwsh.exe"}
-
-
-def utc_now() -> str:
-    return datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
-
-
-def sha256_file(path: Path) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as handle:
-        for chunk in iter(lambda: handle.read(65536), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
-
-
-def git_commit(root: Path) -> str:
-    result = subprocess.run(
-        ["git", "rev-parse", "HEAD"],
-        cwd=root,
-        text=True,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        check=False,
-    )
-    return result.stdout.strip() if result.returncode == 0 and result.stdout.strip() else "not-a-git-repository"
-
-
-def artifact_ref(path: Path, root: Path) -> dict[str, str]:
-    return {
-        "path": str(path.relative_to(root)),
-        "sha256": sha256_file(path),
-    }
-
-
-def safe_relative_path(root: Path, raw: str) -> Path | None:
-    path = Path(raw)
-    if path.is_absolute() or ".." in path.parts:
-        return None
-    resolved = (root / path).resolve()
-    try:
-        resolved.relative_to(root)
-    except ValueError:
-        return None
-    return resolved
-
-
-def load_config(root: Path, explicit_path: str | None) -> tuple[dict[str, Any] | None, list[str]]:
-    path = Path(explicit_path) if explicit_path else root / ".playbook/project_verification.json"
-    if not path.is_absolute():
-        path = root / path
-    if not path.is_file():
-        return None, [f"project verification config missing: {path}"]
-    try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except json.JSONDecodeError as exc:
-        return None, [f"project verification config is invalid JSON: {exc}"]
-    if not isinstance(data, dict):
-        return None, ["project verification config must be a JSON object"]
-    return data, []
-
-
-def materialize_argv(argv: list[str], root: Path) -> list[str]:
-    replacements = {
-        "{python}": sys.executable,
-        "{root}": str(root),
-    }
-    rendered: list[str] = []
-    for value in argv:
-        for placeholder, replacement in replacements.items():
-            value = value.replace(placeholder, replacement)
-        rendered.append(value)
-    return rendered
-
-
-def has_self_reference(argv: list[str]) -> bool:
-    for value in argv:
-        normalized = value.replace("\\\\", "/")
-        if normalized == "verify_project.py" or normalized.endswith("/verify_project.py") or "tools/verify_project.py" in normalized:
-            return True
-    return False
-
-
-def validate_check(raw: Any, root: Path) -> tuple[dict[str, Any] | None, list[str]]:
-    errors: list[str] = []
-    if not isinstance(raw, dict):
-        return None, ["check must be an object"]
-    check_id = raw.get("id")
-    argv = raw.get("argv")
-    if not isinstance(check_id, str) or not check_id:
-        errors.append("check.id must be a non-empty string")
-    elif not all(char.isalnum() or char in "_.-" for char in check_id):
-        errors.append(f"check {check_id} id may contain only letters, numbers, underscore, dot, or hyphen")
-    if not isinstance(argv, list) or not argv or not all(isinstance(part, str) and part for part in argv):
-        errors.append(f"check {check_id or '<unknown>'} argv must be a non-empty array of strings")
-        argv = []
-    argv = list(argv)
-    if has_self_reference(argv):
-        errors.append(f"check {check_id or '<unknown>'} must not call tools/verify_project.py recursively")
-    shell_name = Path(argv[0]).name.lower() if argv else ""
-    if shell_name in SHELL_NAMES and raw.get("allow_shell") is not True:
-        errors.append(f"check {check_id or '<unknown>'} uses shell execution without allow_shell=true")
-    cwd_raw = raw.get("cwd", ".")
-    if not isinstance(cwd_raw, str) or safe_relative_path(root, cwd_raw) is None:
-        errors.append(f"check {check_id or '<unknown>'} cwd must be relative and stay inside project root")
-    expected_exit = raw.get("expected_exit_code", 0)
-    if not isinstance(expected_exit, int):
-        errors.append(f"check {check_id or '<unknown>'} expected_exit_code must be an integer")
-    required = raw.get("required", True)
-    if not isinstance(required, bool):
-        errors.append(f"check {check_id or '<unknown>'} required must be boolean")
-    timeout = raw.get("timeout_seconds")
-    if timeout is not None and (not isinstance(timeout, (int, float)) or timeout <= 0):
-        errors.append(f"check {check_id or '<unknown>'} timeout_seconds must be positive")
-    env = raw.get("env", {})
-    if not isinstance(env, dict) or not all(isinstance(key, str) and isinstance(value, str) for key, value in env.items()):
-        errors.append(f"check {check_id or '<unknown>'} env must map strings to strings")
-    platforms = raw.get("platforms")
-    if platforms is not None and (not isinstance(platforms, list) or not all(isinstance(item, str) for item in platforms)):
-        errors.append(f"check {check_id or '<unknown>'} platforms must be an array of strings")
-    if errors:
-        return None, errors
-    return {
-        "id": check_id,
-        "argv": argv,
-        "cwd": cwd_raw,
-        "required": required,
-        "expected_exit_code": expected_exit,
-        "timeout_seconds": timeout,
-        "env": env,
-        "platforms": platforms,
-    }, []
-
-
-def validate_config(config: dict[str, Any], root: Path) -> tuple[list[dict[str, Any]], list[str]]:
-    errors: list[str] = []
-    if config.get("schema_version") != "playbook.project_verification.v1":
-        errors.append("project verification config schema_version must be playbook.project_verification.v1")
-    raw_checks = config.get("checks")
-    if not isinstance(raw_checks, list) or not raw_checks:
-        errors.append("project verification config checks must be a non-empty array")
-        return [], errors
-    checks: list[dict[str, Any]] = []
-    seen: set[str] = set()
-    for raw in raw_checks:
-        check, check_errors = validate_check(raw, root)
-        errors.extend(check_errors)
-        if check is None:
-            continue
-        if check["id"] in seen:
-            errors.append(f"duplicate check id: {check['id']}")
-            continue
-        seen.add(check["id"])
-        checks.append(check)
-    return checks, errors
-
-
-def write_result(root: Path, checks: list[dict[str, Any]], config_errors: list[str], started_at: str) -> Path:
-    artifacts_root = root / ".playbook-artifacts"
-    artifacts_root.mkdir(parents=True, exist_ok=True)
-    required_failures = sum(
-        1
-        for check in checks
-        if check.get("required") and not check.get("passed", False)
-    )
-    payload = {
-        "schema_version": "playbook.project_verification_result.v1",
-        "project_commit": git_commit(root),
-        "started_at": started_at,
-        "finished_at": utc_now(),
-        "platform": platform.platform(),
-        "python_executable": sys.executable,
-        "checks": checks,
-        "configuration_errors": config_errors,
-        "required_failures": required_failures,
-    }
-    result_path = artifacts_root / "project_verification.json"
-    result_path.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\\n", encoding="utf-8")
-    return result_path
-
-
-def run_check(root: Path, artifacts_root: Path, check: dict[str, Any]) -> dict[str, Any]:
-    current_platform = sys.platform
-    platforms = check.get("platforms")
-    argv = materialize_argv(check["argv"], root)
-    check_dir = artifacts_root / "project_verification" / check["id"]
-    check_dir.mkdir(parents=True, exist_ok=True)
-    stdout_path = check_dir / "stdout.txt"
-    stderr_path = check_dir / "stderr.txt"
-    if platforms and current_platform not in platforms:
-        stdout_path.write_text("", encoding="utf-8")
-        stderr_path.write_text(f"skipped on platform {current_platform}\\n", encoding="utf-8")
-        passed = not check["required"]
-        return {
-            "id": check["id"],
-            "argv": argv,
-            "cwd": check["cwd"],
-            "required": check["required"],
-            "expected_exit_code": check["expected_exit_code"],
-            "exit_code": None,
-            "passed": passed,
-            "skipped": True,
-            "stdout_ref": artifact_ref(stdout_path, root),
-            "stderr_ref": artifact_ref(stderr_path, root),
-        }
-    env = os.environ.copy()
-    env.update(check.get("env", {}))
-    cwd = safe_relative_path(root, check["cwd"])
-    assert cwd is not None
-    timed_out = False
-    try:
-        completed = subprocess.run(
-            argv,
-            cwd=cwd,
-            env=env,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            timeout=check.get("timeout_seconds"),
-            check=False,
-        )
-        exit_code = int(completed.returncode)
-        stdout = completed.stdout
-        stderr = completed.stderr
-    except FileNotFoundError as exc:
-        exit_code = 127
-        stdout = b""
-        stderr = f"verify_project: command not found: {exc.filename}\\n".encode("utf-8")
-    except subprocess.TimeoutExpired as exc:
-        timed_out = True
-        exit_code = 124
-        stdout = exc.stdout or b""
-        stderr = (exc.stderr or b"") + f"\\nverify_project: timeout after {check.get('timeout_seconds')} seconds\\n".encode("utf-8")
-    stdout_path.write_bytes(stdout)
-    stderr_path.write_bytes(stderr)
-    passed = exit_code == check["expected_exit_code"]
-    return {
-        "id": check["id"],
-        "argv": argv,
-        "cwd": check["cwd"],
-        "required": check["required"],
-        "expected_exit_code": check["expected_exit_code"],
-        "exit_code": exit_code,
-        "passed": passed,
-        "skipped": False,
-        "timed_out": timed_out,
-        "stdout_ref": artifact_ref(stdout_path, root),
-        "stderr_ref": artifact_ref(stderr_path, root),
-    }
-
-
-def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--root", default=".")
-    parser.add_argument("--config", default=None)
-    args = parser.parse_args()
-    root = Path(args.root).resolve()
-    started_at = utc_now()
-    config, load_errors = load_config(root, args.config)
-    if config is None:
-        result_path = write_result(root, [], load_errors, started_at)
-        for error in load_errors:
-            print(f"verify_project: {error}", file=sys.stderr)
-        print(f"verify_project: result={result_path}")
-        return 2
-    checks, config_errors = validate_config(config, root)
-    if config_errors:
-        result_path = write_result(root, [], config_errors, started_at)
-        for error in config_errors:
-            print(f"verify_project: {error}", file=sys.stderr)
-        print(f"verify_project: result={result_path}")
-        return 2
-    artifacts_root = root / ".playbook-artifacts"
-    results = [run_check(root, artifacts_root, check) for check in checks]
-    result_path = write_result(root, results, [], started_at)
-    required_failures = sum(1 for item in results if item["required"] and not item["passed"])
-    for item in results:
-        status = "SKIP" if item["skipped"] else "PASS" if item["passed"] else "FAIL"
-        print(f"{status}: {item['id']} exit={item['exit_code']}")
-    print(f"verify_project: required_failures={required_failures} result={result_path}")
-    return 1 if required_failures else 0
-
-
-if __name__ == "__main__":
-    raise SystemExit(main())
-"""
-
-
 def problem_fit_note(replacements: dict[str, str]) -> str:
     return render(
         """# Problem Fit Note
@@ -1062,35 +753,84 @@ Last updated: {{DATE}}
     )
 
 
-def add_workflow_tools(args: argparse.Namespace, target: Path, result: CopyResult) -> None:
-    for tool_name in (
-        "approve_feature_design.py",
-        "codex_role_run_lib.py",
-        "feature_review_policy.py",
-        "feature_workflow.py",
-        "check_maintainability.py",
-        "git_changes.py",
-        "python_maintainability.py",
-        "import_cycles.py",
-        "dependency_checks.py",
-        "receipt_run.py",
-        "run_codex_role.py",
-    ):
-        copy_binary_or_text_file(
-            PLAYBOOK_ROOT / "tools" / tool_name,
-            target / "tools" / tool_name,
-            args.force,
-            args.dry_run,
-            result,
-        )
+CORE_TOOLS = (
+    "integrity_check", "playbook_validate", "feature_design_lib", "planning_depth",
+    "create_feature_design", "validate_feature_design", "render_slice_context",
+    "approve_feature_design", "codex_role_run_lib", "feature_review_policy",
+    "feature_workflow", "check_maintainability", "git_changes", "python_maintainability",
+    "import_cycles", "dependency_checks", "receipt_run", "run_codex_role",
+    "render_codex_exec_prompt", "resolve_release_readiness",
+)
+CORE_SCHEMAS = (
+    "task", "feature_design", "instruction_manifest", "project_verification",
+    "project_verification_result", "readiness_state", "delivery_execution_model",
+    "release_readiness_result",
+)
+AUDIT_SCHEMAS = (
+    "audited_run_manifest", "audited_state", "audited_round_contract",
+    "audited_executor_report", "audited_audit_report", "audited_run_result",
+)
 
 
-def add_common_files(args: argparse.Namespace, target: Path, replacements: dict[str, str], result: CopyResult) -> None:
-    copy_file("templates/AGENTS.md", target / "AGENTS.md", replacements, args.force, args.dry_run, result)
-    copy_file("templates/PROJECT_BRIEF.md", target / "docs/PROJECT_BRIEF.md", replacements, args.force, args.dry_run, result)
-    copy_file("templates/TASKS.md", target / "docs/tasks.md", replacements, args.force, args.dry_run, result)
+def add_runtime(args: argparse.Namespace, target: Path, result: CopyResult, *, lean: bool) -> None:
+    tools = list(CORE_TOOLS)
+    schemas = list(CORE_SCHEMAS)
+    if not lean or args.with_cost_adapter:
+        tools.append("cost_rollup")
+        schemas.append("cost_telemetry_entry")
+    if not lean or args.external_skill:
+        tools.append("skill_security_gate")
+    if not lean:
+        schemas.extend(AUDIT_SCHEMAS)
+    for name in tools:
+        relative = f"tools/{name}.py"
+        copy_binary_or_text_file(PLAYBOOK_ROOT / relative, target / relative, args.force, args.dry_run, result)
+    for name in schemas:
+        relative = f"schemas/{name}.schema.json"
+        copy_binary_or_text_file(PLAYBOOK_ROOT / relative, target / relative, args.force, args.dry_run, result)
+    copy_binary_or_text_file(PLAYBOOK_ROOT / "templates/verify_project.py", target / "tools/verify_project.py",
+                             args.force, args.dry_run, result)
+
+
+def instruction_manifest(lean: bool, design: bool) -> str:
+    text = read_template("templates/INSTRUCTION_MANIFEST.json")
+    if not lean:
+        return text
+    data = json.loads(text)
+    artifacts = [entry for entry in data["artifacts"] if entry["path"] == "docs/tasks.md"
+                 or (design and entry["path"] == "docs/PROJECT_BRIEF.md")]
+    artifacts.extend([
+        {"path": "docs/PROBLEM_FIT.md", "authority": "reference", "source_authority": "problem_fit",
+         "load_policy": "current_feature", "target_roles": ["implementer", "reviewer"],
+         "stability": "phase", "executable_consumer": "human_or_agent"},
+        {"path": "docs/CONTRACT_LITE.md", "authority": "normative", "source_authority": "project_contract",
+         "load_policy": "always", "target_roles": ["implementer", "reviewer"],
+         "stability": "stable", "executable_consumer": "human_or_agent"},
+    ])
+    data["artifacts"] = artifacts
+    return json.dumps(data, indent=2) + "\n"
+
+
+def add_base_files(args: argparse.Namespace, target: Path, replacements: dict[str, str], result: CopyResult) -> None:
+    lean = replacements["MODE"] == "lean-core"
+    design = args.planning_depth != "oneshot"
+    add_runtime(args, target, result, lean=lean)
+    manifest = instruction_manifest(lean, design)
+    for name in ("templates/INSTRUCTION_MANIFEST.json", ".playbook/instruction_manifest.json"):
+        write_text_file(target / name, manifest, args.force, args.dry_run, result)
     copy_file("templates/FEATURE_DESIGN.md", target / "templates/FEATURE_DESIGN.md", replacements, args.force, args.dry_run, result)
-    copy_file("templates/INSTRUCTION_MANIFEST.json", target / "templates/INSTRUCTION_MANIFEST.json", replacements, args.force, args.dry_run, result)
+    host_template = "LEAN_CODEX_PROMPT" if args.mode == "lean" and args.force else "AGENTS"
+    copy_file(f"templates/{host_template}.md", target / "AGENTS.md", replacements, args.force, args.dry_run, result)
+    tasks = "TASKS_LEAN" if lean else "TASKS"
+    copy_file(f"templates/{tasks}.md", target / "docs/tasks.md", replacements, args.force, args.dry_run, result)
+    if not lean or design:
+        copy_file("templates/PROJECT_BRIEF.md", target / "docs/PROJECT_BRIEF.md", replacements, args.force, args.dry_run, result)
+    if lean:
+        copy_file("templates/CONTRACT_LITE.md", target / "docs/CONTRACT_LITE.md", replacements, args.force, args.dry_run, result)
+        write_text_file(target / "docs/PROBLEM_FIT.md", problem_fit_note(replacements), args.force, args.dry_run, result)
+        if args.mode == "lean":
+            copy_file("templates/LEAN_REVIEW_CHECKLIST.md", target / "docs/LEAN_REVIEW_CHECKLIST.md", replacements, args.force, args.dry_run, result)
+        return
     copy_file("docs/project_fit_guide.md", target / "docs/project_fit_guide.md", replacements, args.force, args.dry_run, result)
     copy_file("docs/adoption_modes.md", target / "docs/adoption_modes.md", replacements, args.force, args.dry_run, result)
     copy_file("docs/cost_budget_guardrails.md", target / "docs/cost_budget_guardrails.md", replacements, args.force, args.dry_run, result)
@@ -1101,317 +841,6 @@ def add_common_files(args: argparse.Namespace, target: Path, replacements: dict[
     copy_file("docs/audited_execution_protocol.md", target / "docs/audited_execution_protocol.md", replacements, args.force, args.dry_run, result)
     copy_file("templates/COST_BUDGET.md", target / "docs/COST_BUDGET.md", replacements, args.force, args.dry_run, result)
     copy_file("templates/README_INDEX.md", target / "docs/README.md", replacements, args.force, args.dry_run, result)
-    copy_binary_or_text_file(
-        PLAYBOOK_ROOT / "tools/integrity_check.py",
-        target / "tools/integrity_check.py",
-        args.force,
-        args.dry_run,
-        result,
-    )
-    copy_binary_or_text_file(
-        PLAYBOOK_ROOT / "tools/cost_rollup.py",
-        target / "tools/cost_rollup.py",
-        args.force,
-        args.dry_run,
-        result,
-    )
-    copy_binary_or_text_file(
-        PLAYBOOK_ROOT / "tools/skill_security_gate.py",
-        target / "tools/skill_security_gate.py",
-        args.force,
-        args.dry_run,
-        result,
-    )
-    copy_binary_or_text_file(
-        PLAYBOOK_ROOT / "tools/render_codex_exec_prompt.py",
-        target / "tools/render_codex_exec_prompt.py",
-        args.force,
-        args.dry_run,
-        result,
-    )
-    copy_binary_or_text_file(
-        PLAYBOOK_ROOT / "tools/playbook_validate.py",
-        target / "tools/playbook_validate.py",
-        args.force,
-        args.dry_run,
-        result,
-    )
-    copy_binary_or_text_file(
-        PLAYBOOK_ROOT / "tools/feature_design_lib.py",
-        target / "tools/feature_design_lib.py",
-        args.force,
-        args.dry_run,
-        result,
-    )
-    copy_binary_or_text_file(
-        PLAYBOOK_ROOT / "tools/planning_depth.py",
-        target / "tools/planning_depth.py",
-        args.force,
-        args.dry_run,
-        result,
-    )
-    copy_binary_or_text_file(
-        PLAYBOOK_ROOT / "tools/create_feature_design.py",
-        target / "tools/create_feature_design.py",
-        args.force,
-        args.dry_run,
-        result,
-    )
-    copy_binary_or_text_file(
-        PLAYBOOK_ROOT / "tools/validate_feature_design.py",
-        target / "tools/validate_feature_design.py",
-        args.force,
-        args.dry_run,
-        result,
-    )
-    copy_binary_or_text_file(
-        PLAYBOOK_ROOT / "tools/render_slice_context.py",
-        target / "tools/render_slice_context.py",
-        args.force,
-        args.dry_run,
-        result,
-    )
-    add_workflow_tools(args, target, result)
-    copy_binary_or_text_file(
-        PLAYBOOK_ROOT / "tools/resolve_release_readiness.py",
-        target / "tools/resolve_release_readiness.py",
-        args.force,
-        args.dry_run,
-        result,
-    )
-    write_text_file(
-        target / "tools/verify_project.py",
-        verify_project_script(),
-        force=args.force,
-        dry_run=args.dry_run,
-        result=result,
-    )
-    copy_binary_or_text_file(
-        PLAYBOOK_ROOT / "schemas/cost_telemetry_entry.schema.json",
-        target / "schemas/cost_telemetry_entry.schema.json",
-        args.force,
-        args.dry_run,
-        result,
-    )
-    copy_binary_or_text_file(
-        PLAYBOOK_ROOT / "schemas/task.schema.json",
-        target / "schemas/task.schema.json",
-        args.force,
-        args.dry_run,
-        result,
-    )
-    copy_binary_or_text_file(
-        PLAYBOOK_ROOT / "schemas/feature_design.schema.json",
-        target / "schemas/feature_design.schema.json",
-        args.force,
-        args.dry_run,
-        result,
-    )
-    copy_binary_or_text_file(
-        PLAYBOOK_ROOT / "schemas/instruction_manifest.schema.json",
-        target / "schemas/instruction_manifest.schema.json",
-        args.force,
-        args.dry_run,
-        result,
-    )
-    copy_binary_or_text_file(
-        PLAYBOOK_ROOT / "schemas/project_verification.schema.json",
-        target / "schemas/project_verification.schema.json",
-        args.force,
-        args.dry_run,
-        result,
-    )
-    copy_binary_or_text_file(
-        PLAYBOOK_ROOT / "schemas/project_verification_result.schema.json",
-        target / "schemas/project_verification_result.schema.json",
-        args.force,
-        args.dry_run,
-        result,
-    )
-    copy_binary_or_text_file(
-        PLAYBOOK_ROOT / "schemas/readiness_state.schema.json",
-        target / "schemas/readiness_state.schema.json",
-        args.force,
-        args.dry_run,
-        result,
-    )
-    for schema_name in (
-        "audited_run_manifest.schema.json",
-        "audited_state.schema.json",
-        "audited_round_contract.schema.json",
-        "audited_executor_report.schema.json",
-        "audited_audit_report.schema.json",
-        "audited_run_result.schema.json",
-    ):
-        copy_binary_or_text_file(
-            PLAYBOOK_ROOT / "schemas" / schema_name,
-            target / "schemas" / schema_name,
-            args.force,
-            args.dry_run,
-            result,
-        )
-    copy_binary_or_text_file(
-        PLAYBOOK_ROOT / "schemas/delivery_execution_model.schema.json",
-        target / "schemas/delivery_execution_model.schema.json",
-        args.force,
-        args.dry_run,
-        result,
-    )
-    copy_binary_or_text_file(
-        PLAYBOOK_ROOT / "schemas/release_readiness_result.schema.json",
-        target / "schemas/release_readiness_result.schema.json",
-        args.force,
-        args.dry_run,
-        result,
-    )
-
-
-def add_lean_core_files(args: argparse.Namespace, target: Path, replacements: dict[str, str], result: CopyResult) -> None:
-    copy_file("templates/TASKS.md", target / "docs/tasks.md", replacements, args.force, args.dry_run, result)
-    copy_file("templates/FEATURE_DESIGN.md", target / "templates/FEATURE_DESIGN.md", replacements, args.force, args.dry_run, result)
-    copy_file("templates/INSTRUCTION_MANIFEST.json", target / "templates/INSTRUCTION_MANIFEST.json", replacements, args.force, args.dry_run, result)
-    copy_file("templates/CONTRACT_LITE.md", target / "docs/CONTRACT_LITE.md", replacements, args.force, args.dry_run, result)
-    copy_file("templates/AGENTS.md", target / "AGENTS.md", replacements, args.force, args.dry_run, result)
-    write_text_file(
-        target / "docs/PROBLEM_FIT.md",
-        problem_fit_note(replacements),
-        force=args.force,
-        dry_run=args.dry_run,
-        result=result,
-    )
-    copy_binary_or_text_file(
-        PLAYBOOK_ROOT / "tools/integrity_check.py",
-        target / "tools/integrity_check.py",
-        args.force,
-        args.dry_run,
-        result,
-    )
-    copy_binary_or_text_file(
-        PLAYBOOK_ROOT / "tools/playbook_validate.py",
-        target / "tools/playbook_validate.py",
-        args.force,
-        args.dry_run,
-        result,
-    )
-    copy_binary_or_text_file(
-        PLAYBOOK_ROOT / "tools/feature_design_lib.py",
-        target / "tools/feature_design_lib.py",
-        args.force,
-        args.dry_run,
-        result,
-    )
-    copy_binary_or_text_file(
-        PLAYBOOK_ROOT / "tools/planning_depth.py",
-        target / "tools/planning_depth.py",
-        args.force,
-        args.dry_run,
-        result,
-    )
-    copy_binary_or_text_file(
-        PLAYBOOK_ROOT / "tools/create_feature_design.py",
-        target / "tools/create_feature_design.py",
-        args.force,
-        args.dry_run,
-        result,
-    )
-    copy_binary_or_text_file(
-        PLAYBOOK_ROOT / "tools/validate_feature_design.py",
-        target / "tools/validate_feature_design.py",
-        args.force,
-        args.dry_run,
-        result,
-    )
-    copy_binary_or_text_file(
-        PLAYBOOK_ROOT / "tools/render_slice_context.py",
-        target / "tools/render_slice_context.py",
-        args.force,
-        args.dry_run,
-        result,
-    )
-    add_workflow_tools(args, target, result)
-    copy_binary_or_text_file(
-        PLAYBOOK_ROOT / "tools/render_codex_exec_prompt.py",
-        target / "tools/render_codex_exec_prompt.py",
-        args.force,
-        args.dry_run,
-        result,
-    )
-    copy_binary_or_text_file(
-        PLAYBOOK_ROOT / "tools/resolve_release_readiness.py",
-        target / "tools/resolve_release_readiness.py",
-        args.force,
-        args.dry_run,
-        result,
-    )
-    write_text_file(
-        target / "tools/verify_project.py",
-        verify_project_script(),
-        force=args.force,
-        dry_run=args.dry_run,
-        result=result,
-    )
-    copy_binary_or_text_file(
-        PLAYBOOK_ROOT / "schemas/task.schema.json",
-        target / "schemas/task.schema.json",
-        args.force,
-        args.dry_run,
-        result,
-    )
-    copy_binary_or_text_file(
-        PLAYBOOK_ROOT / "schemas/feature_design.schema.json",
-        target / "schemas/feature_design.schema.json",
-        args.force,
-        args.dry_run,
-        result,
-    )
-    copy_binary_or_text_file(
-        PLAYBOOK_ROOT / "schemas/instruction_manifest.schema.json",
-        target / "schemas/instruction_manifest.schema.json",
-        args.force,
-        args.dry_run,
-        result,
-    )
-    copy_binary_or_text_file(
-        PLAYBOOK_ROOT / "schemas/project_verification.schema.json",
-        target / "schemas/project_verification.schema.json",
-        args.force,
-        args.dry_run,
-        result,
-    )
-    copy_binary_or_text_file(
-        PLAYBOOK_ROOT / "schemas/project_verification_result.schema.json",
-        target / "schemas/project_verification_result.schema.json",
-        args.force,
-        args.dry_run,
-        result,
-    )
-    copy_binary_or_text_file(
-        PLAYBOOK_ROOT / "schemas/readiness_state.schema.json",
-        target / "schemas/readiness_state.schema.json",
-        args.force,
-        args.dry_run,
-        result,
-    )
-    copy_binary_or_text_file(
-        PLAYBOOK_ROOT / "schemas/delivery_execution_model.schema.json",
-        target / "schemas/delivery_execution_model.schema.json",
-        args.force,
-        args.dry_run,
-        result,
-    )
-    copy_binary_or_text_file(
-        PLAYBOOK_ROOT / "schemas/release_readiness_result.schema.json",
-        target / "schemas/release_readiness_result.schema.json",
-        args.force,
-        args.dry_run,
-        result,
-    )
-
-
-def add_lean_files(args: argparse.Namespace, target: Path, replacements: dict[str, str], result: CopyResult) -> None:
-    copy_file("templates/CONTRACT_LITE.md", target / "docs/CONTRACT_LITE.md", replacements, args.force, args.dry_run, result)
-    copy_file("templates/LEAN_CODEX_PROMPT.md", target / "AGENTS.md", replacements, args.force, args.dry_run, result)
-    copy_file("templates/LEAN_REVIEW_CHECKLIST.md", target / "docs/LEAN_REVIEW_CHECKLIST.md", replacements, args.force, args.dry_run, result)
 
 
 def add_standard_files(args: argparse.Namespace, target: Path, replacements: dict[str, str], result: CopyResult) -> None:
@@ -1672,13 +1101,7 @@ def add_rag_eval_files(args: argparse.Namespace, target: Path, replacements: dic
 def add_feature_design_scaffold(args: argparse.Namespace, target: Path, replacements: dict[str, str], result: CopyResult) -> None:
     if args.planning_depth == "oneshot":
         return
-    design_replacements = dict(replacements)
-    design_replacements.update(
-        {
-            "DATE": replacements["DATE"],
-        }
-    )
-    markdown = render(read_template("templates/FEATURE_DESIGN.md"), design_replacements)
+    markdown = render(read_template("templates/FEATURE_DESIGN.md"), replacements)
     markdown = (
         markdown.replace("Feature-ID:\n", "Feature-ID: F01\n")
         .replace("Planning-Depth:\n", f"Planning-Depth: {args.planning_depth}\n")
@@ -1704,8 +1127,6 @@ def add_feature_design_scaffold(args: argparse.Namespace, target: Path, replacem
 def recommend_or_declared_planning_depth(args: argparse.Namespace) -> tuple[str, str, list[str]]:
     if args.planning_depth != "recommend":
         return args.planning_depth, "declared", []
-    if planning_depth_rules is None:
-        return "compact_design", "recommended", ["planning_depth.py unavailable; defaulted to compact_design"]
     recommendation = planning_depth_rules.recommend_planning_depth(
         risk_level=args.risk_level,
         estimated_components=args.estimated_components,
@@ -1807,7 +1228,7 @@ def main(argv: list[str] | None = None) -> int:
     return initialize(args)
 
 
-def initialize(args: argparse.Namespace) -> int:
+def initialize(args: argparse.Namespace, *, enabled=None) -> int:
     if args.answers_file:
         answers = json.loads(Path(args.answers_file).read_text(encoding="utf-8"))
         for attr in ("operational_pain", "current_workaround", "first_proof_metric"):
@@ -1835,6 +1256,10 @@ def initialize(args: argparse.Namespace) -> int:
                              + "\n<!-- playbook:end -->\n"),
         "PROJECT_NAME": project_name,
         "MODE": mode,
+        "PLANNING_DEPTH": args.planning_depth,
+        "DESIGN_INSTRUCTION": ("\nComplete `docs/PROJECT_BRIEF.md` and obtain the required review of "
+                               "`docs/design/F01.design.json` before implementation.\n"
+                               if args.planning_depth != "oneshot" else ""),
         "DATE": today,
         "VERIFY_COMMAND": display_verify_commands(verify_argvs),
         "OPERATIONAL_PAIN": readiness_value(args.operational_pain),
@@ -1857,13 +1282,8 @@ def initialize(args: argparse.Namespace) -> int:
 
     hook_messages: list[str] = []
     hook_failed = False
-    if mode == "lean-core":
-        add_lean_core_files(args, target, replacements, result)
-    else:
-        add_common_files(args, target, replacements, result)
-    if args.mode == "lean":
-        add_lean_files(args, target, replacements, result)
-    elif mode != "lean-core":
+    add_base_files(args, target, replacements, result)
+    if mode != "lean-core":
         add_standard_files(args, target, replacements, result)
         if mode == "strict":
             args.with_cost_architecture = True
@@ -1871,7 +1291,7 @@ def initialize(args: argparse.Namespace) -> int:
     # Existing host instructions are preserved. New projects get the same
     # condition-based practice guide in either host, without global skill setup.
     copy_file("templates/CLAUDE.md", target / "CLAUDE.md", replacements, args.force, args.dry_run, result)
-    for relative, content in practice_library.payload(PLAYBOOK_ROOT).items():
+    for relative, content in practice_library.payload(PLAYBOOK_ROOT, enabled).items():
         write_text_file(target / relative, content, force=args.force, dry_run=args.dry_run, result=result)
     add_rag_eval_files(args, target, replacements, result)
     add_feature_design_scaffold(args, target, replacements, result)
@@ -1895,13 +1315,6 @@ def initialize(args: argparse.Namespace) -> int:
     write_text_file(
         target / ".playbook/delivery_execution_model.json",
         delivery_execution_model_config(),
-        force=args.force,
-        dry_run=args.dry_run,
-        result=result,
-    )
-    write_text_file(
-        target / ".playbook/instruction_manifest.json",
-        render(read_template("templates/INSTRUCTION_MANIFEST.json"), replacements),
         force=args.force,
         dry_run=args.dry_run,
         result=result,

@@ -104,7 +104,7 @@ Run:
 ```bash
 python3 tools/cost_rollup.py \
   --input docs/ai_cost_telemetry.jsonl \
-  --output reports/ai_cost_rollup.md \
+  --output .playbook-artifacts/ai_cost_rollup.md \
   --strict
 ```
 
@@ -113,7 +113,7 @@ Optional gates:
 ```bash
 python3 tools/cost_rollup.py \
   --input docs/ai_cost_telemetry.jsonl \
-  --output reports/ai_cost_rollup.md \
+  --output .playbook-artifacts/ai_cost_rollup.md \
   --strict \
   --require-file \
   --max-total-cost 25 \

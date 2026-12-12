@@ -38,6 +38,11 @@ working-tree correctness or release readiness. Task completion is read from
 existing records, not independently accepted. Update that state before handing off.
 A missing verifier fails explicitly; it never falls back to a success stub.
 
+In the Playbook checkout itself, `status` and `handoff` point to
+`docs/STATUS.md` and the local `.playbook-artifacts/playbook_verification.json`.
+The historical task ledger cannot supply a next task here. For a target,
+pass `--root TARGET` to read its own queue and verification.
+
 The underlying `init_playbook_project.py` retains its old default and options
 for existing automation. Use the managed front door for new connections and
 updates; raw initializer output has no update-ownership manifest. Its settings
@@ -148,7 +153,7 @@ references to fail CI.
 ```bash
 python3 tools/cost_rollup.py \
   --input docs/ai_cost_telemetry.jsonl \
-  --output reports/ai_cost_rollup.md \
+  --output .playbook-artifacts/ai_cost_rollup.md \
   --strict
 ```
 

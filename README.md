@@ -1,12 +1,18 @@
 # AI Workflow Playbook
 
-**A practical workflow and local toolkit for building software with coding agents.**
+**Start a project or change an existing one with coding agents.**
 
-Use it to turn a request into a bounded change, run the project's checks, review
-the result, and leave enough state for the next session to continue. It is for
-developers working in a repository with Codex, Claude Code, or another coding
-agent. You bring the project, agent and test commands; the Playbook supplies the
-working method, templates and executable checks.
+Write an observable rule, link it to a task and a test, then check what
+passed on the current code. The next session can see which results are stale.
+The same local CLI works with Codex, Claude Code and other coding agents.
+
+| Starting point | First step | Try it in a new directory |
+|---|---|---|
+| [New project](engineering/README.md#start-a-project) | Define the first useful result and a command that can test it. Run `init`. | `python3 examples/engineering/demo.py --new --output invoice-new` |
+| [Existing repository](engineering/README.md#connect-an-existing-project) | Inspect its instructions and checks. Preview `init --retrofit --diff`. | `python3 examples/engineering/demo.py --spec --output invoice-existing` |
+
+Both [examples](examples/engineering/README.md) run offline. Each changes the
+ordering rule for invoice retries, catches an error and writes a handoff.
 
 ## Why use it?
 
@@ -53,21 +59,6 @@ python3 tools/playbook.py --help
 | Check a branch | [Maintainability](docs/maintainability.md) · `playbook.py maintainability --base REF` | New risks, review requirements and optional Python analysis |
 | End a session | [Hand off](engineering/README.md#hand-off-and-resume) · `playbook.py handoff` | A factual snapshot to accompany the task state |
 | Update the connection | [Update and rollback](engineering/README.md#update-and-rollback) · `update` | Owned-file changes, source pin and recoverable transactions |
-
-For example, “fix duplicate invoice creation” becomes a task with a reproduction
-and an acceptance check. The agent implements it, runs the regression and the
-project verifier, handles any required review, then records what passed and what
-remains. The next session reads that state and checks it against Git.
-
-Try the [complete local example](examples/engineering/README.md): it reproduces
-a real failing check, fixes the function and creates a fresh-session handoff
-without a model or an external service.
-
-To see why individual examples matter, run
-`python3 examples/engineering/demo.py --spec --output /tmp/playbook-invoice`
-with a new directory. A sorting implementation passes the initial examples.
-A new ordering requirement catches the error. Inspect `SPEC_HANDOFF.md` to
-see which cases passed after the fix.
 
 ## Practices that apply when needed
 

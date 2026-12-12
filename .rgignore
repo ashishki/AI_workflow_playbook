@@ -1,0 +1,7 @@
+# Keep historical runs out of ordinary ripgrep searches. Use rg --no-ignore ... reports/ for history.
+/reports/delivery/
+/reports/delegation/*/
+/reports/test_first_roadmap/verification_*/
+/reports/receipts/
+/reports/verification/
+/reports/playbook_eval/

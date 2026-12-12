@@ -10,6 +10,7 @@ calls them; it does not implement a second initializer or verifier.
 | Resume | `tools/playbook.py status` plus target task/state files | Git identity and observed metadata; CLI regressions |
 | Design a substantial change | `tools/feature_workflow.py` | Design, slice registry and bounded context; workflow/design tests |
 | Implement and verify | Generated `tools/verify_project.py`, `tools/playbook_validate.py` | Actual project checks and verification result; failing-command regression |
+| Verify rules | `tools/spec_trace.py`, `tools/spec_evidence.py` | Rule, task, test and observed result for both new and existing projects |
 | Independent review | `tools/run_codex_role.py`, `tools/codex_role_run_lib.py` | Review artifacts; runner isolation/publication tests |
 | Hand off | `tools/playbook.py handoff` and target task state | Non-overwriting snapshot; resume and stale-record tests |
 | UI / decision support | `engineering/addons/skills/`, `engineering/addons/bundle.py` | Same skill body packaged for either host; addon tests |

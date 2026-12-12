@@ -25,7 +25,9 @@ STATE_FILES = ('AGENTS.md', 'docs/tasks.md', 'docs/CODEX_PROMPT.md',
                'CLAUDE.md', 'docs/PLAYBOOK_GUIDE.md',
                'docs/CONTRACT_LITE.md', 'docs/IMPLEMENTATION_CONTRACT.md',
                '.playbook/readiness_state.json', '.playbook/project_verification.json')
-RESULT = '.playbook-artifacts/project_verification.json'
+RESULT = spec_trace.RESULT
+SOURCE_RESULT = '.playbook-artifacts/playbook_verification.json'
+SOURCE_FILES = ('AGENTS.md', 'docs/STATUS.md', 'engineering/SETUP.md')
 MAINTAINABILITY_RESULT = '.playbook-artifacts/maintainability.json'
 
 
@@ -115,49 +117,68 @@ def recorded_maintainability(root: Path) -> dict:
             'status': record['status'], 'base_commit': base}
 
 
+def recorded_verification(root: Path, head: str | None, *, toolkit: bool) -> dict:
+    name = SOURCE_RESULT if toolkit else RESULT
+    result_file = project_file(root, name)
+    if not result_file.exists():
+        return {'state': 'NOT_RUN', 'path': name}
+    if not result_file.is_file() or result_file.stat().st_size > 2_000_000:
+        raise ValueError(f'Expected a bounded verification record: {name}')
+    recorded = json.loads(result_file.read_text(encoding='utf-8'))
+    schema = 'playbook.verify.v1' if toolkit else 'playbook.project_verification_result.v1'
+    if not isinstance(recorded, dict) or recorded.get('schema_version') != schema:
+        raise ValueError(f'Unsupported verification record: {name}')
+    commit = recorded.get('valid_for_commit' if toolkit else 'project_commit')
+    verification = {
+        'state': 'RECORDED_UNVALIDATED', 'path': name, 'project_commit': commit,
+        'finished_at': recorded.get('generated_at' if toolkit else 'finished_at'),
+        'head_relation': ('same' if head == commit else 'different') if head else 'unknown',
+    }
+    if toolkit:
+        return {**verification, 'required_failures': recorded['summary']['required_failures'],
+                'failed_checks': [c['check_id'] for c in recorded['checks'] if c['required'] and not c['passed']],
+                'meaning': 'Local Playbook verification summary only. Logs and current source state were not revalidated.'}
+    verification.update({
+        'required_failures': recorded.get('required_failures'),
+        'meaning': 'Recorded metadata and artifact-hash checks only; current working-tree correctness and release readiness are not validated.',
+        'failed_checks': [c.get('id') for c in recorded.get('checks', [])
+                          if isinstance(c, dict) and c.get('required') and not c.get('passed')],
+        'configuration_errors': recorded.get('configuration_errors', []),
+        'artifact_findings': [f.message for c in recorded.get('checks', []) if isinstance(c, dict)
+                              for key in ('stdout_ref', 'stderr_ref')
+                              for f in playbook_validate.artifact_ref_findings(root, c.get(key), key)],
+    })
+    return verification
+
+
 def inspect_project(root: Path) -> dict:
     if not root.is_dir():
         raise ValueError(f'Project directory does not exist: {root}')
     head = git(root, 'rev-parse', '--verify', 'HEAD')
     changes = git(root, 'status', '--porcelain=v1', '--untracked-files=normal')
-    verification = {'state': 'NOT_RUN', 'path': RESULT}
-    result_file = project_file(root, RESULT)
-    if result_file.exists():
-        if result_file.stat().st_size > 2_000_000:
-            raise ValueError(f'Verification record is too large: {RESULT}')
-        recorded = json.loads(result_file.read_text(encoding='utf-8'))
-        if not isinstance(recorded, dict) or recorded.get('schema_version') != 'playbook.project_verification_result.v1':
-            raise ValueError(f'Unsupported verification record: {RESULT}')
-        verification.update({
-            'state': 'RECORDED_UNVALIDATED',
-            'project_commit': recorded.get('project_commit'),
-            'finished_at': recorded.get('finished_at'),
-            'required_failures': recorded.get('required_failures'),
-            'head_relation': ('same' if head == recorded.get('project_commit') else 'different') if head else 'unknown',
-            'meaning': 'Recorded metadata and artifact-hash checks only; current working-tree correctness and release readiness are not validated.',
-            'failed_checks': [c.get('id') for c in recorded.get('checks', [])
-                              if isinstance(c, dict) and c.get('required') and not c.get('passed')],
-            'configuration_errors': recorded.get('configuration_errors', []),
-            'artifact_findings': [f.message for c in recorded.get('checks', []) if isinstance(c, dict)
-                                  for key in ('stdout_ref', 'stderr_ref')
-                                  for f in playbook_validate.artifact_ref_findings(root, c.get(key), key)],
-        })
+    toolkit = root == SOURCE
+    verification = recorded_verification(root, head, toolkit=toolkit)
     maintainability = recorded_maintainability(root)
-    state_files = [name for name in STATE_FILES if project_file(root, name).is_file()]
-    connection = project_connection.inspect(root)
-    tasks = task_state(root)
+    state_files = [name for name in (SOURCE_FILES if toolkit else STATE_FILES) if project_file(root, name).is_file()]
+    if toolkit:
+        connection = {'state': 'playbook_source'}
+        tasks = {'state': 'source', 'current': None, 'blocked': [], 'source': 'docs/STATUS.md',
+                 'next_action': 'Use the owner request and docs/STATUS.md. Run python tools/verify_playbook.py --root . for core changes.'}
+    else:
+        connection = project_connection.inspect(root)
+        tasks = task_state(root)
     actions = []
     if connection['state'] in ('interrupted', 'drifted'):
         actions.append('Resolve the connection transaction/drift before updating or loading practices.')
     elif connection['state'] == 'not_connected':
         actions.append('Preview init --retrofit to connect practices while preserving this project.')
-    if verification['state'] == 'NOT_RUN':
+    if verification['state'] == 'NOT_RUN' and not toolkit:
         actions.append('Run the configured project checks; no verification result is recorded.')
     elif verification.get('required_failures') or verification.get('failed_checks') or verification.get('configuration_errors'):
         actions.append('Fix or explain the recorded failed/configuration checks before claiming completion.')
     elif verification.get('head_relation') == 'different' or verification.get('artifact_findings'):
         actions.append('Recorded verification is stale or its artifacts are invalid; re-run relevant checks.')
-    elif changes and changes.splitlines() != ['?? .playbook-artifacts/']:
+    elif verification['state'] != 'NOT_RUN' and changes and changes.splitlines() != ['?? .playbook-artifacts/']:
         actions.append('Check changes in the working tree and rerun affected checks before relying on recorded results.')
     if maintainability.get('status') in ('stop_ship', 'review_required', 'advisory'):
         actions.append(f"Recorded maintainability: {maintainability['status']}. Inspect the report, address findings "

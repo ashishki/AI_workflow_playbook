@@ -185,3 +185,19 @@ def test_status_does_not_promote_nested_acceptance_refs_to_commands(tmp_path):
     (tmp_path / 'docs/tasks.md').write_text('## T01: Test the thing\nStatus: in_progress\n'
         'Acceptance-Criteria:\n  - id: AC-1\n    test: tests/test_behavior.py::test_case\n')
     assert playbook.task_state(tmp_path)['current']['checks'] == []
+
+
+def test_source_pin_tracks_copied_hooks_but_ignores_old_runs(tmp_path):
+    (tmp_path / 'PLAYBOOK.md').write_text('Playbook')
+    (tmp_path / 'shared').mkdir()
+    (tmp_path / 'shared/practices.json').write_text(json.dumps({
+        'schema_version': 'playbook.practices.v1', 'practices': []}))
+    (tmp_path / 'hooks').mkdir()
+    hook = tmp_path / 'hooks/guard_files.sh'
+    hook.write_text('exit 1')
+    first = c.source_identity(tmp_path)['content_sha256']
+    (tmp_path / 'reports').mkdir()
+    (tmp_path / 'reports/run.txt').write_text('historical')
+    assert c.source_identity(tmp_path)['content_sha256'] == first
+    hook.write_text('exit 0')
+    assert c.source_identity(tmp_path)['content_sha256'] != first

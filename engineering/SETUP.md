@@ -74,6 +74,20 @@ The old builders require explicit `--archived-preview`. Archive checks run
 locally on explicit request. [Archive boundaries](../archive/README.md) explain
 why the code paths remain.
 
+## Working files and historical evidence
+
+Use `python tools/playbook.py status` in this checkout to find the current
+instructions and the last local source verification. Ordinary checks write
+to `.playbook-artifacts/`. Cost rollups and skill scans use that directory
+by default. Explicit `--output` and `--reports-dir` paths still work.
+With external `--artifact-dir` logs, RAG comparison inputs and results stay
+in the project's local artifacts so their hash references remain resolvable.
+
+[Historical reports](../reports/README.md) preserve earlier decisions and
+runs. Root ripgrep searches skip bulky experiment outputs via `.rgignore`.
+Use `rg --no-ignore 'pattern' reports/` to search them explicitly. Git,
+the verification tools and existing evidence paths are unaffected.
+
 ## Evidence
 
 Record command, environment, result and relevant source identity. Local checks

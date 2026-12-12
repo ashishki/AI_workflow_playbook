@@ -135,7 +135,7 @@ gates pass and required human approval is recorded.
 - Cost architecture artifact: `docs/ai_cost_architecture.md` / inline / not applicable
 - Router eval artifact: `docs/router_eval.md` / not applicable
 - Telemetry source: `docs/ai_cost_telemetry.jsonl` / external gateway / provider export / not applicable
-- Last rollup: `reports/ai_cost_rollup.md` / not run
+- Last rollup: `.playbook-artifacts/ai_cost_rollup.md` / not run
 - Per-task budget:
 - Per-run budget:
 - Monthly project budget:

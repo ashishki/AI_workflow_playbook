@@ -33,10 +33,20 @@ The initializer also connects a task-conditioned practice guide to new `AGENTS.m
 and `CLAUDE.md` files. Read only the applicable procedures; the local library is
 not loaded wholesale. [Selection and existing-project adoption](INTEGRATIONS.md).
 
-The initializer creates a scaffold, including `AGENTS.md`, `docs/tasks.md`,
-`docs/CONTRACT_LITE.md`, `.playbook/project_verification.json` and
-`tools/verify_project.py`. Fill the project-specific contract and first task;
-the generated files do not constitute an implementation. The connection records
+The default scaffold starts with two tasks. Review `docs/PROBLEM_FIT.md`
+and `docs/CONTRACT_LITE.md` with the owner, then establish a baseline for
+the first example. If a design is required, complete the project brief and
+obtain the required review before implementation. Keep the owner decision open
+until it happens.
+
+For a [specification](../docs/specifications.md), write the first rule in
+`docs/specs/`, add a failing test and link both to the task. Use the actual
+check ID in `.playbook/project_verification.json`. Check the observed failure,
+implement the behavior, run `verify --spec` and read `spec trace`. Try the
+[empty-project example](../examples/engineering/README.md#start-from-an-empty-directory)
+to see the commands and resulting files.
+
+The connection records
 the Playbook commit and a hash of its actual source inputs, including local changes.
 The initializer preserves owner files and does not
 create a Git repository; use your normal Git setup for a new directory.

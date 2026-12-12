@@ -99,14 +99,13 @@ def connection_block(source: Path) -> bytes:
 def source_identity(source: Path) -> dict:
     # Includes dirty/new source inputs; a commit alone cannot identify this build.
     paths = {source / 'PLAYBOOK.md', source / 'shared/practices.json'}
-    for folder in ('tools', 'templates', 'schemas', 'prompts', 'ci', 'docs'):
+    for folder in ('tools', 'templates', 'schemas', 'prompts', 'ci', 'docs', 'hooks'):
         paths.update(p for p in (source / folder).rglob('*')
                      if p.is_file() and '__pycache__' not in p.parts and p.suffix != '.pyc')
-    hashes = {p.relative_to(source).as_posix(): digest(read(source, p.relative_to(source).as_posix()))
-              for p in sorted(paths)}
     for entry in practice_library.catalogue(source):
-        for name in entry['sources']:
-            hashes[name] = digest(read(source, name))
+        paths.update(source / name for name in entry['sources'])
+    names = sorted(p.relative_to(source).as_posix() for p in paths)
+    hashes = {name: digest(read(source, name)) for name in names}
     try:
         result = subprocess.run(['git', '-C', str(source), 'rev-parse', 'HEAD'],
                                 capture_output=True, text=True, check=False, timeout=10)
@@ -114,7 +113,7 @@ def source_identity(source: Path) -> dict:
     except (OSError, subprocess.TimeoutExpired):
         commit = None
     return {'checkout': str(source), 'commit': commit,
-            'content_sha256': digest(encoded(dict(sorted(hashes.items()))))}
+            'content_sha256': digest(encoded(hashes))}
 
 
 def manifest(root: Path) -> dict | None:
@@ -398,7 +397,7 @@ def initializer_module():
     return init_playbook_project
 
 
-def render_scaffold(source: Path, recipe: dict) -> dict[str, bytes]:
+def render_scaffold(recipe: dict, enabled) -> dict[str, bytes]:
     """Use the existing generator in a disposable directory, then plan real writes."""
     module = initializer_module()
     import argparse
@@ -407,7 +406,7 @@ def render_scaffold(source: Path, recipe: dict) -> dict[str, bytes]:
         args.target, args.dry_run, args.force, args.retrofit = temporary, False, False, False
         output = io.StringIO()
         with contextlib.redirect_stdout(output):
-            result = module.initialize(args)
+            result = module.initialize(args, enabled=enabled)
         if result:
             raise ValueError('Initializer rejected the requested scaffold: ' + output.getvalue())
         root = Path(temporary)
@@ -424,7 +423,7 @@ def retrofit_files(source: Path, checks: list[list[str]], enabled) -> dict[str, 
         # not a new scaffold's contract validator.
         config['checks'] = [c for c in config['checks'] if c['id'] != 'playbook_contract']
         files['.playbook/project_verification.json'] = encoded(config)
-        files['tools/verify_project.py'] = module.verify_project_script().encode()
+        files['tools/verify_project.py'] = read(source, 'templates/verify_project.py')
     return files
 
 
@@ -468,7 +467,7 @@ def initialize(source: Path, argv: list[str]) -> dict:
         if not checks and not observed['existing_verification_config']:
             result['next_step'] = 'Declare the full project checks with --verify-argv; suggestions are not a configured verifier.'
         return result
-    files = render_scaffold(source, recipe)
+    files = render_scaffold(recipe, enabled)
     return install(root, source, files, {'kind': 'scaffold', 'arguments': recipe},
                    apply=not args.dry_run, enabled=enabled, diff=args.diff)
 
@@ -482,12 +481,11 @@ def update(root: Path, source: Path, *, apply=False, enable=None, diff=False) ->
     enabled = sorted(set(old['enabled_practices']) | set(enable or []))
     recipe = old['recipe']
     if recipe['kind'] == 'scaffold':
-        files = render_scaffold(source, recipe['arguments'])
+        files = render_scaffold(recipe['arguments'], enabled)
     elif recipe['kind'] == 'retrofit':
         files = retrofit_files(source, recipe['verify_argvs'], enabled)
     else:
         raise ValueError('Unsupported connection recipe')
-    files.update({p: text.encode() for p, text in practice_library.payload(source, enabled).items()})
     return install(root, source, files, recipe, apply=apply, enabled=enabled, updating=True, diff=diff)
 
 

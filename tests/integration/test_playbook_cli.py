@@ -200,3 +200,40 @@ Verification: python -m unittest -v
         current = json.loads(cli('status', '--root', tmp_path, '--json').stdout)['tasks']['current']
         assert current['checks'] == ['python -m unittest -v']
         assert [item['id'] for item in current['acceptance_criteria']] == ['INV-01', 'INV-02']
+
+
+def test_toolkit_snapshot_uses_current_work_instead_of_the_archived_queue():
+    result = cli('status', '--root', ROOT, '--json')
+    assert result.returncode == 0, result.stderr
+    state = json.loads(result.stdout)
+    assert state['tasks']['current'] is None
+    assert 'docs/STATUS.md' in state['state_files']
+    assert 'docs/tasks.md' not in state['state_files']
+    assert state['verification']['path'] == '.playbook-artifacts/playbook_verification.json'
+    handoff = cli('handoff', '--root', ROOT)
+    assert handoff.returncode == 0
+    assert 'init --retrofit' not in handoff.stdout
+    assert 'tools/verify_playbook.py' in handoff.stdout
+
+
+@pytest.mark.parametrize('depth', ['oneshot', 'compact_design'])
+def test_fresh_project_has_actionable_tasks_and_real_instruction_paths(tmp_path, depth):
+    target = tmp_path / 'fresh'
+    result = initialize(target, '--planning-depth', depth)
+    assert result.returncode == 0, result.stderr
+    manifest = json.loads((target / '.playbook/instruction_manifest.json').read_text())
+    for item in manifest['artifacts']:
+        assert (target / item['path']).is_file(), item
+    tasks = (target / 'docs/tasks.md').read_text()
+    assert f'Default-Planning-Depth: {depth}' in tasks
+    assert 'tools/skill_security_gate.py' not in tasks
+    assert 'docs/PROBLEM_FIT.md' in tasks
+    assert 'docs/CONTRACT_LITE.md' in tasks
+    assert 'docs/CODEX_PROMPT.md' not in tasks
+    if depth != 'oneshot':
+        registry = json.loads((target / 'docs/design/F01.design.json').read_text())
+        assert (target / registry['brief_ref']).is_file()
+        assert registry['status'] == 'draft'
+    else:
+        assert 'docs/PROJECT_BRIEF.md' not in tasks
+    assert cli('update', '--root', target).returncode == 0

@@ -291,3 +291,21 @@ def test_invoice_example_takes_a_changed_rule_through_red_and_green(tmp_path):
         assert "verify --spec" in (target / path).read_text()
     assert subprocess.run(cmd, capture_output=True).returncode != 0
     assert trace(target, 0)["status"] == "verified"
+
+
+def test_new_project_demonstrates_spec_before_fix_without_closing_owner_tasks(tmp_path):
+    target = tmp_path / "new"
+    cmd = [sys.executable, ROOT / "examples/engineering/demo.py", "--new", "--output", target]
+    run = subprocess.run(cmd, capture_output=True, text=True)
+    assert run.returncode == 0, run.stderr
+    baseline = json.loads((target / ".playbook-artifacts/first-failure.json").read_text())
+    assert [(r["id"], r["observed"]) for r in baseline["criteria"]] == [("INV-01", "failed"), ("INV-02", "passed")]
+    result = json.loads(run.stdout)["spec"]
+    assert result["order_failure"] == "failed"
+    assert result["final"] == {"INV-01": "verified", "INV-02": "verified", "INV-03": "verified"}
+    state = json.loads(cli(target, "status", "--json"))
+    assert state["tasks"]["current"]["task_id"] == "T01"
+    assert state["tasks"]["current"]["status"] == "planned"
+    assert state["specification"]["status"] == "verified"
+    assert (target / "docs/CONTRACT_LITE.md").is_file()
+    assert subprocess.run(cmd, capture_output=True).returncode != 0

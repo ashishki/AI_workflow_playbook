@@ -7,6 +7,7 @@ the whole library.
 | Need | Reference | Implementation |
 |---|---|---|
 | Initialize, resume, verify, hand off | [Working guide](../engineering/README.md) | [CLI](../tools/playbook.py) |
+| Verify requirements for a new or existing project | [Specification guide](specifications.md) | [CLI example](../examples/engineering/README.md) |
 | Select practices automatically | [Conditions and integration](../engineering/INTEGRATIONS.md) | [Canonical practice map](../shared/practices.json) |
 | Understand commands and outputs | [Tools](../tools/README.md) | [Mechanism map](../shared/README.md) |
 | Plan a change across components | [Planning and review](../tools/README.md#design-and-review) | [Feature Workflow](../tools/feature_workflow.py) |
