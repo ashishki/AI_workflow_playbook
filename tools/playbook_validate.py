@@ -218,7 +218,7 @@ class TaskBlock:
             "type_tags": split_tags(self.fields.get("type_tags")),
             "dependencies": parse_dependencies(self.fields.get("dependencies")),
             "objective": str(self.fields.get("objective", "")).strip(),
-            "acceptance_criteria": listify(self.fields.get("acceptance_criteria")),
+            "acceptance_criteria": list(self.fields.get("acceptance_criteria", [])),
             "files": listify(self.fields.get("files")),
             "context_refs": listify(self.fields.get("context_refs")),
             "heavy_mode": normalize_heavy_mode(self.fields.get("heavy_mode")),
@@ -369,6 +369,57 @@ def parse_list_item(line: str) -> str | None:
     return None
 
 
+def criterion_value(raw: str) -> str:
+    value = raw.strip()
+    if len(value) >= 2 and value[0] == value[-1] and value[0] in "'\"":
+        return value[1:-1].strip()
+    return value
+
+
+def parse_criterion(task: TaskBlock, lines: list[str], start: int, raw_id: str) -> int:
+    """Consume a single indented criterion. Return the last consumed line number."""
+    indent = len(lines[start - 1]) - len(lines[start - 1].lstrip())
+    criterion = {"id": criterion_value(raw_id)}
+    items = task.fields["acceptance_criteria"]
+    key = criterion["id"]
+
+    def error(line: int, reason: str) -> None:
+        task.parse_findings.append((line, "TASK_CRITERION_INVALID", f"task {task.task_id} {reason}"))
+
+    if not key:
+        error(start, "criterion id is empty")
+    elif any(isinstance(item, dict) and item["id"] == key for item in items):
+        error(start, f"duplicate criterion id {key}")
+    items.append(criterion)
+    end = start
+    while end < len(lines):
+        line = lines[end]
+        if not line.strip():
+            end += 1
+            continue
+        if len(line) - len(line.lstrip()) <= indent:
+            break
+        end += 1
+        match = FIELD_RE.fullmatch(line.strip())
+        if not match:
+            if "description" in criterion and line.startswith(" " * (indent + 3)):
+                criterion["description"] += " " + line.strip()
+            else:
+                error(end, f"malformed field in criterion {key}")
+            continue
+        field_name = match[1].lower()
+        if field_name not in {"description", "test", "verify"} or field_name in criterion:
+            error(end, f"unknown or duplicate {field_name} in criterion {key}")
+            continue
+        value = criterion_value(match[2])
+        if not value:
+            error(end, f"empty {field_name} in criterion {key}")
+        criterion[field_name] = value
+    if "description" not in criterion:
+        error(start, f"criterion {key} requires description")
+    return end
+
+
 def parse_task_blocks(path: Path, *, heading_pattern: re.Pattern | None = None) -> list[TaskBlock]:
     # Read-only consumers may understand older task headings. Validation keeps
     # its canonical grammar unless the caller explicitly supplies an adapter.
@@ -382,7 +433,10 @@ def parse_task_blocks(path: Path, *, heading_pattern: re.Pattern | None = None) 
     multiline_field: str | None = None
     multiline_indent: int | None = None
 
+    consumed = 0
     for line_no, line in enumerate(lines, 1):
+        if line_no <= consumed:
+            continue
         if line.startswith("## Phase "):
             current_phase = line[3:].strip()
             active_field = None
@@ -403,6 +457,8 @@ def parse_task_blocks(path: Path, *, heading_pattern: re.Pattern | None = None) 
             multiline_field = None
             multiline_indent = None
             continue
+        if re.match(r"^##\s+T[0-9][A-Za-z0-9._-]*:", line):
+            current = None
         if current is None:
             continue
         if line.startswith("## "):
@@ -482,9 +538,13 @@ def parse_task_blocks(path: Path, *, heading_pattern: re.Pattern | None = None) 
             item = parse_list_item(line)
             if item is not None:
                 current.fields.setdefault(active_field, [])
-                current.fields[active_field].append(item)
+                if active_field == "acceptance_criteria" and re.match(r"^id:", item, re.I):
+                    consumed = parse_criterion(current, lines, line_no, item[3:])
+                else:
+                    current.fields[active_field].append(item)
                 continue
-            if active_field and line.startswith("    ") and current.fields.get(active_field):
+            if (line.startswith("    ") and current.fields.get(active_field)
+                    and isinstance(current.fields[active_field][-1], str)):
                 current.fields[active_field][-1] = (
                     current.fields[active_field][-1] + " " + line.strip()
                 ).strip()
@@ -894,6 +954,10 @@ def validate_tasks(root: Path) -> tuple[list[Finding], list[dict[str, Any]]]:
         ], []
     tasks = parse_task_blocks(tasks_path)
     findings: list[Finding] = []
+    for number, line in enumerate(tasks_path.read_text(encoding="utf-8").splitlines(), 1):
+        if legacy := re.match(r"^##\s+(T[0-9][A-Za-z0-9._-]*):", line):
+            findings.append(Finding("error", "docs/tasks.md", number, "TASK_HEADING_LEGACY",
+                                    f"Use ### {legacy[1]}: for strict task validation"))
     if not tasks:
         findings.append(
             Finding("error", "docs/tasks.md", 1, "TASK_NONE_FOUND", "no task blocks found")

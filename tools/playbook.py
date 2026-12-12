@@ -74,7 +74,7 @@ def task_state(root: Path) -> dict:
         action = 'Task format is not recognized; read docs/tasks.md directly. No task was inferred.'
     return {'state': 'ambiguous' if len(active) > 1 else 'active' if current else 'blocked' if blocked else 'complete' if records else 'unparsed',
             'source': 'docs/tasks.md', 'completed': len(completed), 'total': len(records),
-            'current': ({k: current[k] for k in ('task_id', 'title', 'status', 'dependencies', 'planning_depth')}
+            'current': ({k: current[k] for k in ('task_id', 'title', 'status', 'dependencies', 'planning_depth', 'acceptance_criteria')}
                         | {'checks': current.get('verify') or current.get('test') or []}) if current else None,
             'blocked': blocked, 'next_action': action}
 

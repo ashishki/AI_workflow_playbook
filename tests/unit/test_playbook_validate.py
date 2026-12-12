@@ -952,3 +952,60 @@ def test_delivery_validation_rejects_unstructured_verifier_binding(tmp_path: Pat
     findings = playbook_validate.validate_delivery(tmp_path)
 
     assert [finding.check_id for finding in findings] == ["DELIVERY_VERIFIER_MISSING"]
+
+
+CRITERIA_TASK = """### T01: Invoice order
+Owner: codex
+Phase: 1
+Type: test
+Objective: Keep the first occurrence of every key.
+Acceptance-Criteria:
+  - id: AC-1
+    description: "Keep one per key: first wins."
+    test: "tests/test_invoice.py::test_retry"
+  - id: AC-2
+    description: Keep first-seen
+      order.
+    verify: inspect order
+  - Existing free text
+    still works.
+Verification:
+  - python -m unittest -v
+"""
+
+
+def test_structured_criteria_round_trip_without_promoting_nested_checks(tmp_path):
+    write_tasks(tmp_path, CRITERIA_TASK)
+    findings, records = playbook_validate.validate_tasks(tmp_path)
+    assert not findings
+    record, = records
+    assert record["acceptance_criteria"] == [
+        {"id": "AC-1", "description": "Keep one per key: first wins.", "test": "tests/test_invoice.py::test_retry"},
+        {"id": "AC-2", "description": "Keep first-seen order.", "verify": "inspect order"},
+        "Existing free text still works.",
+    ]
+    assert "test" not in record and record["verify"] == ["python -m unittest -v"]
+    write_tasks(tmp_path, CRITERIA_TASK.split("Verification:")[0])
+    findings, _ = playbook_validate.validate_tasks(tmp_path)
+    assert "TASK_VERIFIER_REQUIRED" in {finding.check_id for finding in findings}
+
+
+def test_malformed_criteria_have_local_diagnostics(tmp_path):
+    for old, new, line, field in (
+        ("AC-2", "AC-1", 10, "AC-1"),
+        ("    description: Keep first-seen\n      order.\n", "", 10, "description"),
+        ("verify: inspect order", "description: Second", 13, "description"),
+        ("verify: inspect order", "tets: typo", 13, "tets"),
+        ("id: AC-2", "id:", 10, "id"),
+    ):
+        write_tasks(tmp_path, CRITERIA_TASK.replace(old, new))
+        findings, records = playbook_validate.validate_tasks(tmp_path)
+        assert any(f.line == line and "T01" in f.message and field in f.message for f in findings), findings
+        assert records[0]["acceptance_criteria"][0]["id"] == "AC-1"
+
+
+def test_legacy_task_heading_has_an_explicit_strict_diagnostic(tmp_path):
+    write_tasks(tmp_path, CRITERIA_TASK.replace("### T01", "## T01"))
+    findings, records = playbook_validate.validate_tasks(tmp_path)
+    assert not records
+    assert any(f.line == 1 and "### T01" in f.message for f in findings)
