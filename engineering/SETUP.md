@@ -33,6 +33,10 @@ The [engineering CI job](../.github/workflows/playbook-checks.yml) runs the
 core, addon and conversation-index checks together on one runner. The index
 tests use temporary data and simulated providers. No installer is built.
 
+For pull requests, run `python -m engineering.experiments.check_kit --base TARGET`
+with the actual target branch or commit. The [experiment guide](experiments/README.md)
+describes the paired measurements required for additions to the kit.
+
 For shared changes the canonical verifier already runs the current pytest track;
 there is no need to run the same full suite twice. The separate pytest command
 is useful while developing or selecting focused tests.

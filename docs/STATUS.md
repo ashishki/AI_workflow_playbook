@@ -28,8 +28,9 @@ parser. It now supports:
   [invoice example](../examples/engineering/README.md) exercises the change
   in behavior with temporary files and real local verification.
 - One [engineering CI job](../.github/workflows/playbook-checks.yml) with the
-  project verifier, addon tests and offline conversation-index checks. OS
-  matrices and desktop packaging are outside the delivery scope.
+  project verifier, addon tests and offline conversation-index checks. Pull
+  requests must [measure additions](../engineering/experiments/README.md)
+  against their target. OS matrices and desktop packaging are outside the delivery scope.
 - Conversation Index host references ship as templates pending a
   [trust decision](security/skills/playbook-conversation-index/TRUST_RECORD.md).
   The opt-in CLI remains available. Skill discovery checks both host directories.
