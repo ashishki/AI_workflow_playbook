@@ -1,0 +1,140 @@
+"""Public contract for spec links, observed cases and fresh-session state."""
+import json
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[2]
+CLI = ROOT / "tools/playbook.py"
+CASE = "test_keys.py::Keys::test_order"
+
+
+def cli(root, *args, expected=0):
+    proc = subprocess.run([sys.executable, CLI, *args, "--root", root], capture_output=True, text=True)
+    assert proc.returncode == expected, (proc.stdout, proc.stderr)
+    return proc.stdout
+
+
+def git(root, *args):
+    return subprocess.check_output(["git", "-c", "user.name=Test", "-c", "user.email=t@example.invalid",
+                                    *args], cwd=root, text=True).strip()
+
+
+@pytest.fixture(scope="module")
+def template(tmp_path_factory):
+    root = tmp_path_factory.mktemp("example") / "existing"
+    (root / "docs/specs").mkdir(parents=True)
+    (root / "docs/specs/keys.spec.md").write_text("# Keys\n\n## INV-1: Keep order\nB A B gives B A.\n")
+    (root / "docs/tasks.md").write_text(f"""### T01: Keys
+Owner: codex
+Type: test
+Phase: 1
+Objective: Keep the first key.
+Acceptance-Criteria:
+  - id: INV-1
+    description: Keep order.
+    test: {CASE}
+    verify: project_verification
+Files:
+  - keys.py
+Verification: python -m unittest -v
+""")
+    (root / "keys.py").write_text("def unique(xs): return list(dict.fromkeys(xs))\n")
+    (root / "test_keys.py").write_text("""import unittest
+from keys import unique
+class Keys(unittest.TestCase):
+    def test_order(self):
+        self.assertEqual(unique('BAB'), ['B', 'A'])
+    def test_order_extra(self):
+        self.assertEqual(unique(''), [])
+""")
+    (root / ".gitignore").write_text(".playbook-artifacts/\n__pycache__/\n")
+    init = subprocess.run([sys.executable, CLI, "init", root, "--retrofit", "--apply", "--verify-argv",
+                           json.dumps(["{python}", "-m", "unittest", "-v"])], capture_output=True, text=True)
+    assert init.returncode == 0, init.stderr
+    git(root, "init", "-q")
+    git(root, "add", ".")
+    git(root, "commit", "-qm", "base")
+    return root
+
+
+@pytest.fixture
+def project(template, tmp_path):
+    return shutil.copytree(template, tmp_path / "existing")
+
+
+def trace(root, expected=1):
+    return json.loads(cli(root, "spec", "trace", "--json", expected=expected))["criteria"][0]
+
+
+def test_static_check_and_trace_do_not_run_the_project(project):
+    verifier = project / "tools/verify_project.py"
+    verifier.write_text("open('ran', 'w').close()\n")
+    artifacts = project / ".playbook-artifacts"
+    before = {p: p.read_bytes() for p in artifacts.rglob("*") if p.is_file()}
+    report = json.loads(cli(project, "spec", "check", "--json"))
+    assert report["status"] == "valid"
+    row = trace(project)
+    assert (row["id"], row["task"], row["test"], row["check"]) == ("INV-1", "T01", CASE, "project_verification")
+    assert row["status"] == "not_run"
+    assert not (project / "ran").exists()
+    assert {p: p.read_bytes() for p in artifacts.rglob("*") if p.is_file()} == before
+
+
+@pytest.mark.parametrize("old,new,issue", [
+    ("INV-1", "INV-2", "INV-1"),
+    ("project_verification", "python -c bad", "check"),
+    ("test_keys.py", "../other.py", "path"),
+    ("test_keys.py", "absent.py", "absent.py"),
+    ("test_order", "test_missing", "test_missing"),
+])
+def test_bad_links_block_check(project, old, new, issue):
+    task = project / "docs/tasks.md"
+    task.write_text(task.read_text().replace(old, new))
+    assert issue in cli(project, "spec", "check", expected=1)
+
+
+def test_duplicate_or_unlinked_rules_are_visible(project):
+    other = project / "docs/specs/other.spec.md"
+    other.write_text("## INV-1: Repeated\n## INV-2: No coverage\n")
+    text = cli(project, "spec", "check", expected=1)
+    assert "duplicate" in text and "INV-2" in text
+
+
+def test_old_success_without_snapshot_is_unknown(project):
+    cli(project, "verify")
+    row = trace(project)
+    assert row["observed"] == "passed" and row["status"] == "unknown"
+
+
+def test_skipped_test_is_not_covered_by_a_green_suite(project):
+    path = project / "test_keys.py"
+    path.write_text(path.read_text().replace("    def test_order(", "    @unittest.skip('later')\n    def test_order("))
+    cli(project, "verify")
+    assert trace(project)["observed"] == "skipped"
+
+
+def test_design_slice_link_is_resolved_without_approval(project):
+    task = project / "docs/tasks.md"
+    task.write_text(task.read_text() + "Slice-ID: F01-S1\nDesign-Refs: docs/design/F01.design.json\n")
+    registry = project / "docs/design/F01.design.json"
+    registry.parent.mkdir()
+    registry.write_text(json.dumps({"schema_version": "playbook.feature_design.v1", "slices": []}))
+    assert "F01-S1" in cli(project, "spec", "check", expected=1)
+    registry.write_text(json.dumps({"schema_version": "playbook.feature_design.v1",
+                                    "slices": [{"slice_id": "F01-S1", "status": "planned"}]}))
+    assert trace(project)["slice_id"] == "F01-S1"
+
+
+def test_verbose_pytest_requires_one_exact_case():
+    from tools.spec_trace import case_outcome
+    argv = ["python", "-m", "pytest", "-v"]
+    line = CASE + " PASSED [100%]\n"
+    assert case_outcome(CASE, argv, line, "") == "passed"
+    assert case_outcome(CASE, argv, line + line, "") == "unknown"
+    assert case_outcome(CASE, argv, line.replace("order", "order_extra"), "") == "unknown"
+    assert case_outcome(CASE, argv, line.replace("PASSED", "XFAIL"), "") == "skipped"
+    assert case_outcome(CASE, argv, "1 passed", "") == "unknown"

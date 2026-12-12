@@ -22,7 +22,7 @@ NAVIGATION = ('README.md', 'AGENTS.md', 'engineering/README.md', 'engineering/SE
               'engineering/INTEGRATIONS.md', 'engineering/addons/ACCEPTANCE.md',
               'engineering/experiments/README.md',
               'evals/practice_selection/README.md', 'examples/engineering/README.md',
-              'tools/README.md', 'docs/maintainability.md', 'shared/README.md', 'docs/README.md', 'docs/STATUS.md',
+              'tools/README.md', 'docs/maintainability.md', 'docs/specifications.md', 'shared/README.md', 'docs/README.md', 'docs/STATUS.md',
               'docs/governed/README.md', 'docs/usage_guide.md', 'docs/PROJECT_PLAN.md',
               'docs/CODEX_PROMPT.md', 'archive/README.md',
               'archive/2026-11-08-consolidation/README.md')

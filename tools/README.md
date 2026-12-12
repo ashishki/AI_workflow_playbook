@@ -17,6 +17,8 @@ and optional tools have their own prerequisites.
 | `python3 tools/playbook.py rollback --root TARGET --transaction ID` | Plans restoration of recorded before/after images; add `--apply` | Recoverable reversal, refusing subsequent edits |
 | `python3 tools/playbook.py status --root TARGET` | Reads Git, connection, tasks, dependencies and check records | Next actions; `--json` emits structured metadata |
 | `python3 tools/playbook.py verify --root TARGET` | Executes TARGET's existing verifier and declared checks | Original exit code and `.playbook-artifacts/project_verification.json` |
+| `python3 tools/playbook.py spec check --root TARGET` | [Check requirement links](../docs/specifications.md) without execution | Invalid or missing task, check, file and test references |
+| `python3 tools/playbook.py spec trace --root TARGET --json` | Inspect individual test observations | Requirement, task, slice, test and evidence state |
 | `python3 tools/playbook.py maintainability --root TARGET --base REF` | Check new issues across commits and working changes | JSON findings and review status |
 | `python3 tools/playbook.py handoff --root TARGET` | Prints the same factual snapshot for the next session | Markdown to stdout; `--output FILE` creates a new file exclusively |
 

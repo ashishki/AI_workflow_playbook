@@ -11,12 +11,13 @@ import subprocess
 import sys
 
 try:
-    from . import check_maintainability, practice_library, project_connection, playbook_validate
+    from . import check_maintainability, practice_library, project_connection, playbook_validate, spec_trace
 except ImportError:
     import check_maintainability
     import practice_library
     import project_connection
     import playbook_validate
+    import spec_trace
 
 SOURCE = Path(__file__).resolve().parents[1]
 STATE_FILES = ('AGENTS.md', 'docs/tasks.md', 'docs/CODEX_PROMPT.md',
@@ -241,6 +242,10 @@ def main(argv: list[str] | None = None) -> int:
     sub = parser.add_subparsers(dest='command', required=True)
     sub.add_parser('maintainability', help='Compare a Git change to --base REF. See maintainability --help.')
     sub.add_parser('init', help='Create a scaffold (default lean-core); init --help lists existing options.')
+    spec = sub.add_parser('spec', help='Check requirement links or trace them to observed cases.')
+    spec.add_argument('action', choices=('check', 'trace'))
+    spec.add_argument('--root', type=Path, default=Path('.'))
+    spec.add_argument('--json', action='store_true')
     practices = sub.add_parser('practices', help='Show conditions or load selected procedures from the pinned source.')
     practices.add_argument('--show', help='Show one practice and its canonical source paths.')
     practices.add_argument('--root', type=Path, default=Path('.'))
@@ -282,6 +287,10 @@ def main(argv: list[str] | None = None) -> int:
         root = args.root.expanduser().resolve(strict=True)
         if not root.is_dir():
             raise ValueError('Project root must be a directory')
+        if args.command == 'spec':
+            report = spec_trace.check(root) if args.action == 'check' else spec_trace.trace(root)
+            print(json.dumps(report, indent=2, ensure_ascii=False) if args.json else spec_trace.render(report))
+            return 0 if report['status'] in ('valid', 'verified') else 1
         if args.command in ('update', 'rollback'):
             result = (project_connection.update(root, SOURCE, apply=args.apply, diff=args.diff) if args.command == 'update'
                       else project_connection.rollback(root, args.transaction, apply=args.apply, diff=args.diff))
