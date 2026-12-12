@@ -131,6 +131,23 @@ for AI behavior, use relevant eval cases. [Optional mechanisms](INTEGRATIONS.md)
 connect these needs to their implementations. No browser/model access means
 that part is unverified, not implicitly passed.
 
+## Verify an agreed behavior
+
+For projects that opt in with `docs/specs/*.spec.md`, give each rule a stable
+ID and match it to a structured task criterion, test and project check.
+[File format and supported runners](../docs/specifications.md).
+
+```bash
+python3 tools/playbook.py spec check --root ../my-project
+python3 tools/playbook.py verify --spec --root ../my-project
+python3 tools/playbook.py spec trace --root ../my-project
+```
+
+Add the actual `--base REF` to the verification command to include the Git
+review. Read both reports. A later rule or code edit can invalidate a result
+even at the same HEAD. The [invoice example](../examples/engineering/README.md)
+walks through this change without an agent account.
+
 ## Hand off and resume
 
 Keep the result in `docs/tasks.md`. In projects that use it, update

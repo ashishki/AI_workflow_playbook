@@ -169,6 +169,19 @@ def test_design_slice_link_is_resolved_without_approval(project):
     assert trace(project)["slice_id"] == "F01-S1"
 
 
+def test_unittest_method_is_exact_with_both_verbose_formats():
+    from tools.spec_trace import case_outcome
+    argv = ["python", "-m", "unittest", "-v"]
+    older = "test_order (test_keys.Keys) ... ok\n"
+    newer = "test_order (test_keys.Keys.test_order) ... ok\n"
+    for line in (older, newer):
+        assert case_outcome(CASE, argv, "", line) == "passed"
+        assert case_outcome(CASE, argv, "", line.replace("Keys", "Other")) == "unknown"
+        assert case_outcome(CASE, argv, "", line.replace("test_order ", "test_order_extra ")) == "unknown"
+    assert case_outcome(CASE, argv, "", older + newer) == "unknown"
+    assert case_outcome(CASE, argv, "", newer.replace(".test_order)", ".test_other)")) == "unknown"
+
+
 def test_verbose_pytest_requires_one_exact_case():
     from tools.spec_trace import case_outcome
     argv = ["python", "-m", "pytest", "-v"]
@@ -178,6 +191,24 @@ def test_verbose_pytest_requires_one_exact_case():
     assert case_outcome(CASE, argv, line.replace("order", "order_extra"), "") == "unknown"
     assert case_outcome(CASE, argv, line.replace("PASSED", "XFAIL"), "") == "skipped"
     assert case_outcome(CASE, argv, "1 passed", "") == "unknown"
+
+
+def test_real_pytest_function_is_bound_to_its_outcome(project):
+    task = project / "docs/tasks.md"
+    task.write_text(task.read_text().replace(CASE, "test_keys.py::test_order")
+                    .replace("unittest -v", "pytest -v --color=no"))
+    (project / "test_keys.py").write_text(
+        "from keys import unique\ndef test_order():\n    assert unique('BAB') == ['B', 'A']\n")
+    config = project / ".playbook/project_verification.json"
+    data = json.loads(config.read_text())
+    data["checks"][0]["argv"] = ["{python}", "-m", "pytest", "-v", "--color=no"]
+    config.write_text(json.dumps(data))
+    cli(project, "verify", "--spec")
+    assert trace(project, 0)["status"] == "verified"
+    (project / "keys.py").write_text("def unique(xs): return sorted(set(xs))\n")
+    assert trace(project)["status"] == "stale"
+    cli(project, "verify", "--spec", expected=1)
+    assert trace(project)["observed"] == "failed"
 
 
 def test_verify_and_fresh_session_report_a_specific_criterion(project):
@@ -321,3 +352,19 @@ def test_other_failure_does_not_relabel_a_passing_case_or_certify_the_suite(proj
     row = trace(project)
     assert row["observed"] == "passed"
     assert row["status"] != "verified"
+
+
+def test_invoice_example_takes_a_changed_rule_through_red_and_green(tmp_path):
+    target = tmp_path / "invoice"
+    cmd = [sys.executable, ROOT / "examples/engineering/demo.py", "--spec", "--output", target]
+    run = subprocess.run(cmd, capture_output=True, text=True)
+    assert run.returncode == 0, run.stderr
+    result = json.loads(run.stdout)["spec"]
+    assert result["two_case_exit"] == 0 and result["changed_state"] == "stale"
+    assert result["order_failure"] == "failed"
+    assert result["final"] == {"INV-01": "verified", "INV-02": "verified", "INV-03": "verified"}
+    assert "INV-03: verified" in (target / "SPEC_HANDOFF.md").read_text()
+    for path in ("AGENTS.md", "CLAUDE.md"):
+        assert "verify --spec" in (target / path).read_text()
+    assert subprocess.run(cmd, capture_output=True).returncode != 0
+    assert trace(target, 0)["status"] == "verified"
