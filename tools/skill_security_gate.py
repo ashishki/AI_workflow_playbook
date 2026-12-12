@@ -20,7 +20,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 import re
 import shutil
 import subprocess
@@ -488,7 +487,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--reports-dir",
-        default="reports/skill-security",
+        default=".playbook-artifacts/skill-security",
         help="Report output directory, relative to --root unless absolute.",
     )
     parser.add_argument("--scanner-command", default="skillspector", help="SkillSpector-compatible CLI name/path.")

@@ -1,0 +1,14 @@
+# Keep historical runs out of ordinary ripgrep searches. Use rg --no-ignore ... reports/ for history.
+/reports/delivery/
+/reports/delegation/*/
+/reports/test_first_roadmap/verification_*/
+/reports/receipts/
+/reports/verification/
+/reports/playbook_eval/
+
+# Old plans and README snapshots. Use rg --no-ignore for historical text.
+/archive/2026-11-08-consolidation/**/*.md
+!/archive/2026-11-08-consolidation/README.md
+/docs/vnext/history/*.md
+!/docs/vnext/history/README.md
+/docs/tasks.md

@@ -429,7 +429,7 @@ def test_next_respects_reviewed_dependencies(tmp_path: Path) -> None:
 def test_check_blocks_forbidden_file_and_failed_verification(tmp_path: Path) -> None:
     init_repo(tmp_path)
     write_base_project(tmp_path, high_risk=False)
-    registry = write_design(tmp_path, risk="low")
+    write_design(tmp_path, risk="low")
     commit_all(tmp_path)
     plan_and_select(tmp_path)
     assert run_workflow(tmp_path, "start", "--task", "T14", "--feature-id", "F01", "--slice-id", "F01-S1").returncode == 0

@@ -1,6 +1,4 @@
 """Check eval discrimination; synthetic edits are not live agent evidence."""
-import json
-from pathlib import Path
 import shutil
 
 from ai_workflow_harness_lab.suite_loader import load_suite

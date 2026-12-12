@@ -55,14 +55,14 @@ Minimum artifact:
 
 - `docs/ai_cost_telemetry.jsonl` — one JSON object per call/run
 - `schemas/cost_telemetry_entry.schema.json` — entry contract
-- `reports/ai_cost_rollup.md` — generated rollup report
+- `.playbook-artifacts/ai_cost_rollup.md` — generated rollup report
 
 Minimum command:
 
 ```bash
 python3 tools/cost_rollup.py \
   --input docs/ai_cost_telemetry.jsonl \
-  --output reports/ai_cost_rollup.md \
+  --output .playbook-artifacts/ai_cost_rollup.md \
   --strict
 ```
 

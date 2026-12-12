@@ -11,8 +11,10 @@ from tools import project_connection as c, practice_library, playbook
 SOURCE = Path(__file__).resolve().parents[2]
 
 
-def connect(root, checks=None):
+def connect(root, checks=None, *, portable=False):
     args = [str(root), '--retrofit', '--apply']
+    if portable:
+        args.append('--portable')
     if checks:
         args += ['--verify-argv', json.dumps(checks)]
     return c.initialize(SOURCE, args)
@@ -45,7 +47,7 @@ def test_optional_loading_rollback_and_owner_edits_outside_blocks(tmp_path):
 
 
 def test_update_refuses_drift_and_rollback_never_overwrites_owner_edit(tmp_path):
-    result = connect(tmp_path)
+    result = connect(tmp_path, portable=True)
     path = tmp_path / 'docs/PLAYBOOK_GUIDE.md'
     path.write_text('Owner changed this procedure\n')
     before = path.read_bytes()
@@ -121,12 +123,12 @@ def test_symlink_and_existing_guide_conflicts_do_not_mutate(tmp_path):
     guide = tmp_path / 'docs/PLAYBOOK_GUIDE.md'
     guide.write_text('Existing guide\n')
     with pytest.raises(ValueError, match='unowned guidance'):
-        connect(tmp_path)
+        connect(tmp_path, portable=True)
     assert not (tmp_path / '.playbook').exists()
     guide.unlink()
     guide.symlink_to(tmp_path / 'target')
     with pytest.raises(ValueError, match='Linked path'):
-        connect(tmp_path)
+        connect(tmp_path, portable=True)
     assert not (tmp_path / 'target').exists()
 
 
@@ -185,3 +187,19 @@ def test_status_does_not_promote_nested_acceptance_refs_to_commands(tmp_path):
     (tmp_path / 'docs/tasks.md').write_text('## T01: Test the thing\nStatus: in_progress\n'
         'Acceptance-Criteria:\n  - id: AC-1\n    test: tests/test_behavior.py::test_case\n')
     assert playbook.task_state(tmp_path)['current']['checks'] == []
+
+
+def test_source_pin_tracks_copied_hooks_but_ignores_old_runs(tmp_path):
+    (tmp_path / 'PLAYBOOK.md').write_text('Playbook')
+    (tmp_path / 'shared').mkdir()
+    (tmp_path / 'shared/practices.json').write_text(json.dumps({
+        'schema_version': 'playbook.practices.v1', 'practices': []}))
+    (tmp_path / 'hooks').mkdir()
+    hook = tmp_path / 'hooks/guard_files.sh'
+    hook.write_text('exit 1')
+    first = c.source_identity(tmp_path)['content_sha256']
+    (tmp_path / 'reports').mkdir()
+    (tmp_path / 'reports/run.txt').write_text('historical')
+    assert c.source_identity(tmp_path)['content_sha256'] == first
+    hook.write_text('exit 0')
+    assert c.source_identity(tmp_path)['content_sha256'] != first

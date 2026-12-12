@@ -92,21 +92,20 @@ def with_block(data: bytes | None, value: bytes | None) -> bytes:
     return (data or b'') + (value or b'')
 
 
-def connection_block(source: Path) -> bytes:
-    return BEGIN + (source / 'templates/PLAYBOOK_CONNECTION.md').read_bytes().rstrip() + b'\n' + END
+def connection_block(source: Path, *, compact: bool, enabled) -> bytes:
+    return BEGIN + practice_library.routing(source, compact=compact, enabled=enabled).encode() + b'\n' + END
 
 
 def source_identity(source: Path) -> dict:
     # Includes dirty/new source inputs; a commit alone cannot identify this build.
     paths = {source / 'PLAYBOOK.md', source / 'shared/practices.json'}
-    for folder in ('tools', 'templates', 'schemas', 'prompts', 'ci', 'docs'):
+    for folder in ('tools', 'templates', 'schemas', 'prompts', 'ci', 'docs', 'hooks'):
         paths.update(p for p in (source / folder).rglob('*')
                      if p.is_file() and '__pycache__' not in p.parts and p.suffix != '.pyc')
-    hashes = {p.relative_to(source).as_posix(): digest(read(source, p.relative_to(source).as_posix()))
-              for p in sorted(paths)}
     for entry in practice_library.catalogue(source):
-        for name in entry['sources']:
-            hashes[name] = digest(read(source, name))
+        paths.update(source / name for name in entry['sources'])
+    names = sorted(p.relative_to(source).as_posix() for p in paths)
+    hashes = {name: digest(read(source, name)) for name in names}
     try:
         result = subprocess.run(['git', '-C', str(source), 'rev-parse', 'HEAD'],
                                 capture_output=True, text=True, check=False, timeout=10)
@@ -114,7 +113,7 @@ def source_identity(source: Path) -> dict:
     except (OSError, subprocess.TimeoutExpired):
         commit = None
     return {'checkout': str(source), 'commit': commit,
-            'content_sha256': digest(encoded(dict(sorted(hashes.items()))))}
+            'content_sha256': digest(encoded(hashes))}
 
 
 def manifest(root: Path) -> dict | None:
@@ -367,9 +366,12 @@ def install(root: Path, source: Path, files: dict[str, bytes], recipe: dict, *, 
         changes.append(planned)
         if reusable(name):
             managed[name] = {'kind': 'file', 'sha256': digest(value)}
+    compact = recipe.get('compact', False)
+    desired = connection_block(source, compact=compact, enabled=enabled)
     for name in HOSTS:
         current = read(root, name)
-        desired = connection_block(source)
+        if compact and name == 'CLAUDE.md' and (current is None or (updating and name not in old['managed'])):
+            continue
         if current is None and name in files:
             # Fresh scaffold body is user-owned after creation; only its marked
             # block participates in later updates.
@@ -383,7 +385,7 @@ def install(root: Path, source: Path, files: dict[str, bytes], recipe: dict, *, 
         if name not in managed:
             changes.append(change(root, name, None, kind=entry['kind']))
     state = {'schema_version': 'playbook.connection.v1', 'source': source_identity(source),
-             'enabled_practices': sorted(enabled or practice_library.BASE_PRACTICES),
+             'enabled_practices': sorted(practice_library.BASE_PRACTICES if enabled is None else enabled),
              'recipe': recipe, 'managed': managed}
     changes.append(change(root, MANIFEST, encoded(state)))
     result = apply_changes(root, changes, apply=apply, action='update' if updating else 'connect', diff=diff)
@@ -398,7 +400,7 @@ def initializer_module():
     return init_playbook_project
 
 
-def render_scaffold(source: Path, recipe: dict) -> dict[str, bytes]:
+def render_scaffold(recipe: dict, enabled, *, compact: bool) -> dict[str, bytes]:
     """Use the existing generator in a disposable directory, then plan real writes."""
     module = initializer_module()
     import argparse
@@ -407,7 +409,7 @@ def render_scaffold(source: Path, recipe: dict) -> dict[str, bytes]:
         args.target, args.dry_run, args.force, args.retrofit = temporary, False, False, False
         output = io.StringIO()
         with contextlib.redirect_stdout(output):
-            result = module.initialize(args)
+            result = module.initialize(args, enabled=enabled, compact=compact)
         if result:
             raise ValueError('Initializer rejected the requested scaffold: ' + output.getvalue())
         root = Path(temporary)
@@ -424,7 +426,7 @@ def retrofit_files(source: Path, checks: list[list[str]], enabled) -> dict[str, 
         # not a new scaffold's contract validator.
         config['checks'] = [c for c in config['checks'] if c['id'] != 'playbook_contract']
         files['.playbook/project_verification.json'] = encoded(config)
-        files['tools/verify_project.py'] = module.verify_project_script().encode()
+        files['tools/verify_project.py'] = read(source, 'templates/verify_project.py')
     return files
 
 
@@ -433,8 +435,13 @@ def initialize(source: Path, argv: list[str]) -> dict:
     parser = module.build_parser()
     parser.add_argument('--apply', action='store_true', help='Apply a reviewed retrofit plan.')
     parser.add_argument('--diff', action='store_true', help='Include unified diffs in the plan.')
+    parser.add_argument('--portable', action='store_true',
+                        help='Include both host files, the offline practice library and full local tools for new projects.')
+    parser.set_defaults(mode='lean-core')
+    parser.description = 'Start with AGENTS.md and docs/tasks.md or connect existing instructions with --retrofit.'
     parser._option_string_actions['--force'].help = 'Unsupported here: reconcile owner files or use a managed update.'
-    args = parser.parse_args(['--mode', 'lean-core', *argv])
+    parser._option_string_actions['--retrofit'].help = 'Preview a connection that preserves existing project files.'
+    args = parser.parse_args(argv)
     root = Path(args.target).expanduser().resolve()
     if args.force:
         raise ValueError('The managed entrypoint preserves owner files; use update or reconcile a conflict, not --force')
@@ -448,8 +455,11 @@ def initialize(source: Path, argv: list[str]) -> dict:
     recipe.pop('apply')
     recipe.pop('diff')
     recipe.pop('target')
+    portable = recipe.pop('portable')
     recipe['project_name'] = args.project_name or root.name
-    enabled = list(practice_library.BASE_PRACTICES)
+    # Persist this choice. Earlier connections without the marker keep their full local kit.
+    compact = not portable and args.mode == 'lean-core' and not args.install_claude_hooks
+    enabled = [] if compact else list(practice_library.BASE_PRACTICES)
     if args.retrofit:
         if args.install_claude_hooks:
             raise ValueError('Retrofit preserves host setup; hook installation is a separate explicit action')
@@ -462,14 +472,14 @@ def initialize(source: Path, argv: list[str]) -> dict:
         files = retrofit_files(source, checks, enabled)
         if observed['existing_verifier'] != observed['existing_verification_config'] and checks:
             raise ValueError('Partial existing verification setup; reconcile it before provisioning a verifier')
-        result = install(root, source, files, {'kind': 'retrofit', 'verify_argvs': checks},
+        result = install(root, source, files, {'kind': 'retrofit', 'verify_argvs': checks, 'compact': compact},
                          apply=args.apply, enabled=enabled, diff=args.diff)
         result['inspection'] = observed
         if not checks and not observed['existing_verification_config']:
             result['next_step'] = 'Declare the full project checks with --verify-argv; suggestions are not a configured verifier.'
         return result
-    files = render_scaffold(source, recipe)
-    return install(root, source, files, {'kind': 'scaffold', 'arguments': recipe},
+    files = render_scaffold(recipe, enabled, compact=compact)
+    return install(root, source, files, {'kind': 'scaffold', 'arguments': recipe, 'compact': compact},
                    apply=not args.dry_run, enabled=enabled, diff=args.diff)
 
 
@@ -482,12 +492,11 @@ def update(root: Path, source: Path, *, apply=False, enable=None, diff=False) ->
     enabled = sorted(set(old['enabled_practices']) | set(enable or []))
     recipe = old['recipe']
     if recipe['kind'] == 'scaffold':
-        files = render_scaffold(source, recipe['arguments'])
+        files = render_scaffold(recipe['arguments'], enabled, compact=recipe.get('compact', False))
     elif recipe['kind'] == 'retrofit':
         files = retrofit_files(source, recipe['verify_argvs'], enabled)
     else:
         raise ValueError('Unsupported connection recipe')
-    files.update({p: text.encode() for p, text in practice_library.payload(source, enabled).items()})
     return install(root, source, files, recipe, apply=apply, enabled=enabled, updating=True, diff=diff)
 
 

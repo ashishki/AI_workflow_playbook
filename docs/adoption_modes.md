@@ -3,7 +3,7 @@
 > **Scope: initializer compatibility settings.** These controls belong to one
 > engineering workflow. Existing projects retain their chosen artifacts, review
 > gates and release requirements. The non-developer Native/Product route is retired.
-> New projects use the same task-conditioned practice guide at every setting.
+> All settings use the same practice catalogue. Local copies are optional.
 
 ## Purpose
 
@@ -49,9 +49,11 @@ required for Lean-Core or normal Standard tasks.
 
 ## Required Artifacts
 
-Use `tools/init_playbook_project.py` to create the selected kit when starting a
-new or retrofit repository. The table below still defines authority; the tool is
-only the copier/scaffolder.
+Use `tools/playbook.py init` from the pinned checkout. The default Lean-Core
+start records problem fit and Contract Lite in `docs/tasks.md` beside the
+owner decision and baseline task. `--portable` keeps separate problem and
+contract documents. The lower-level initializer retains its original layout.
+The table describes what needs to be recorded, including inline agreements.
 
 | Artifact | Lean-Core | Standard | Strict |
 |----------|-----------|----------|--------|

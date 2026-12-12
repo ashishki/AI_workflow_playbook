@@ -1,10 +1,7 @@
 # Optional mechanisms and agent integrations
 
-Start with the [working guide](README.md). Add a mechanism when a task needs it;
-new projects select relevant practices automatically through `docs/PLAYBOOK_GUIDE.md`.
-The source map is [practices.json](../shared/practices.json); inspect it with
-`python3 tools/playbook.py practices`. Selection is based on the task and project
-facts, with an explicit skip condition for every practice.
+Start with the [working guide](README.md). Run `python3 tools/playbook.py practices`
+to inspect [when each practice applies](../shared/practices.json) and when to skip it.
 
 | Need during the workflow | Mechanism | Implementation / verification |
 |---|---|---|
@@ -18,20 +15,24 @@ facts, with an explicit skip condition for every practice.
 
 ## Codex and Claude Code
 
-The initializer writes `AGENTS.md` and a `CLAUDE.md` entry, plus a portable
-`docs/PLAYBOOK_GUIDE.md` and selected source procedures under `.playbook/library/`.
-The agent reads the short applicability guide, announces relevant practices, and
-loads only those procedures. This works without registering skills in the host.
-The library is generated from canonical sources, records source/export hashes,
-and contains instructions only. The base is `task-and-proof` plus `handoff`
-(three procedure documents, about 37 KB including the guide and manifest).
-Load another practice with `practices --root TARGET --enable ID --apply` after
-selection; the source content must match the connection's pin. Tools stay in the
-project's existing `tools/`.
+By default, `AGENTS.md` includes the task and handoff actions. An existing
+`CLAUDE.md` receives the same managed block. For a fresh Claude Code entry
+point, use `init --portable`. This also copies the base procedures, local
+guide and, on a new project, the full workflow tools. Standard and Strict
+already include these. No global installation is involved.
 
-Existing projects keep their instructions. [Retrofit](README.md#connect-an-existing-project)
-adds a managed block to AGENTS/CLAUDE after a preview. Updates and rollback preserve
-the surrounding owner text. Existing host-installed addons keep their old settings.
+To load one practice from the pinned checkout, preview it first.
+
+```bash
+python3 tools/playbook.py practices --show ui
+python3 tools/playbook.py practices --root ../my-project --enable ui --diff
+python3 tools/playbook.py practices --root ../my-project --enable ui --apply
+```
+
+The first load creates `docs/PLAYBOOK_GUIDE.md` and stores selected sources
+under `.playbook/library/` with hashes in `.playbook/practice_sources.json`.
+Loading guidance grants no permissions. Updates and rollback preserve
+surrounding owner instructions and the original choice of local files.
 [Acceptance scenarios](addons/ACCEPTANCE.md) include ordinary requests without
 named skills and negative cases where no specialized practice should run.
 The [runnable selection suite](../evals/practice_selection/README.md) also checks

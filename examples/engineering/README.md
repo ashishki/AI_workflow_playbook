@@ -1,6 +1,22 @@
 # Run the complete local loop
 
-From the Playbook checkout, using Python 3.10+ and a new output directory:
+Run from the Playbook checkout using Python 3.10+ and a fresh directory for each example.
+
+## Start from an empty directory
+
+```bash
+python3 examples/engineering/demo.py --new --output /tmp/invoice-new
+python3 tools/playbook.py spec trace --root /tmp/invoice-new
+python3 tools/playbook.py handoff --root /tmp/invoice-new
+```
+
+This path calls `init` with the problem, workaround, proof metric and test
+command. It adds invoice rules and tests before the first fix. Inspect
+`.playbook-artifacts/first-failure.json` for the duplicate invoice failure.
+The example then exercises the [ordering change](#change-a-rule-and-verify-each-case).
+The original owner task remains open. Passing tests do not record human consent.
+
+## Connect an existing project
 
 ```bash
 python3 examples/engineering/demo.py --output /tmp/playbook-invoice-demo
@@ -12,8 +28,8 @@ checks, fixes the function, runs the same checks and hands off through a new CLI
 process. No model, browser, account, network or external service is used.
 
 Inspect the generated `HANDOFF.md`, `docs/tasks.md`, and
-`.playbook-artifacts/demo.json`. The failing baseline and passing result both
-remain under `.playbook-artifacts/`, alongside their command logs. Re-running
+`.playbook-artifacts/demo.json`. The baseline report is saved separately.
+The verifier replaces its command logs on each run. Re-running
 with an existing output directory fails rather than replacing your work.
 
 This proves the local workflow mechanism. It does not measure an agent's
@@ -22,7 +38,7 @@ project adoption use the [working guide](../../engineering/README.md).
 
 ## Change a rule and verify each case
 
-Use a fresh directory. The optional second part continues the same project.
+Use a fresh directory. This version connects an existing example and continues through a second change.
 
 ```bash
 python3 examples/engineering/demo.py --spec --output /tmp/playbook-spec-example

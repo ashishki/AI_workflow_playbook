@@ -5,7 +5,6 @@ import os
 from pathlib import Path
 import re
 import sqlite3
-import stat
 from datetime import datetime, timezone
 
 from history import parse
