@@ -83,7 +83,8 @@ python3 tools/playbook.py handoff --root ../my-project
 Choose the project's actual base. Omit `--base` to skip the separate Git
 maintainability check. Plain `verify` retains its existing contract.
 `--spec` checks links first, runs the configured project verifier once and
-requires a new project report. Its exit code preserves a project failure,
+requires fresh report bytes. Use a distinct timestamp or run ID on each run.
+Changing only file metadata cannot refresh old evidence. Its exit code preserves a project failure,
 then fails incomplete evidence, then returns any maintainability result.
 A verified rule is not design approval, review acceptance or permission to ship.
 

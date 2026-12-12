@@ -104,6 +104,46 @@ def test_duplicate_or_unlinked_rules_are_visible(project):
     assert "duplicate" in text and "INV-2" in text
 
 
+def test_markdown_indented_rules_are_not_silently_ignored(project):
+    spec = project / "docs/specs/keys.spec.md"
+    spec.write_text(spec.read_text() + "   ## INV-2: Missing\n##\tINV-3: Also missing\n")
+    output = cli(project, "spec", "check", expected=1)
+    assert "INV-2" in output and "INV-3" in output
+
+
+def test_repeated_design_slice_is_ambiguous(project):
+    task = project / "docs/tasks.md"
+    task.write_text(task.read_text() + "Slice-ID: F01-S1\nDesign-Refs: docs/design/F01.design.json\n")
+    registry = project / "docs/design/F01.design.json"
+    registry.parent.mkdir()
+    registry.write_text(json.dumps({"schema_version": "playbook.feature_design.v1",
+                                    "slices": [{"slice_id": "F01-S1"}] * 2}))
+    assert "ambiguous design slice" in cli(project, "spec", "check", expected=1)
+
+
+@pytest.mark.parametrize("discovery", ["discover", "DISCOVER"])
+def test_discovery_cannot_substitute_a_different_test_file(project, discovery):
+    other = project / "other"
+    other.mkdir()
+    tests = project / "test_keys.py"
+    (other / tests.name).write_bytes(tests.read_bytes())
+    tests.write_text(tests.read_text().replace("self.assertEqual(unique('BAB'), ['B', 'A'])", "self.fail()"))
+    config = project / ".playbook/project_verification.json"
+    data = json.loads(config.read_text())
+    data["checks"][0]["argv"] = ["{python}", "-m", "unittest", discovery, "-s", "other", "-v"]
+    config.write_text(json.dumps(data))
+    cli(project, "verify")
+    assert trace(project)["observed"] == "unknown"
+
+
+def test_unittest_dotted_filename_cannot_match_a_package():
+    from tools.spec_trace import case_outcome
+    outcome = "test_order (other.test_keys.Keys.test_order) ... ok\n"
+    argv = ["python", "-m", "unittest", "-v"]
+    assert case_outcome("other." + CASE, argv, "", outcome) == "unknown"
+    assert case_outcome("other/" + CASE, argv, "", outcome) == "passed"
+
+
 def test_old_success_without_snapshot_is_unknown(project):
     cli(project, "verify")
     row = trace(project)
@@ -223,6 +263,43 @@ def test_skip_and_unselected_case_never_verify_a_rule(project):
     config.write_text(json.dumps(data))
     cli(project, "verify", "--spec", expected=1)
     assert trace(project)["status"] == "unknown"
+
+
+def test_touching_an_old_result_cannot_certify_changed_code(project):
+    cli(project, "verify", "--spec")
+    (project / "keys.py").write_text("def unique(xs): return []\n")
+    (project / "tools/verify_project.py").write_text(
+        "from pathlib import Path\nPath('.playbook-artifacts/project_verification.json').touch()\n")
+    cli(project, "verify", "--spec", expected=1)
+    assert trace(project)["status"] != "verified"
+
+
+def test_required_check_without_a_rule_still_needs_intact_logs(project):
+    config = project / ".playbook/project_verification.json"
+    data = json.loads(config.read_text())
+    data["checks"].append({"id": "other", "argv": ["{python}", "-c", "print(123)"], "required": True})
+    config.write_text(json.dumps(data))
+    cli(project, "verify", "--spec")
+    assert trace(project, 0)["status"] == "verified"
+    report = json.loads((project / ".playbook-artifacts/project_verification.json").read_text())
+    other = next(check for check in report["checks"] if check["id"] == "other")
+    (project / other["stdout_ref"]["path"]).write_text("different")
+    assert trace(project)["status"] != "verified"
+
+
+def test_nested_project_tracks_repository_head(project):
+    nested = project / "package"
+    shutil.copytree(project, nested, ignore=shutil.ignore_patterns(".git", "package"))
+    cli(nested, "verify", "--spec")
+    assert trace(nested, 0)["base_commit"] == git(project, "rev-parse", "HEAD")
+    git(project, "commit", "--allow-empty", "-qm", "new head")
+    assert trace(nested)["status"] == "stale"
+
+
+def test_historical_evidence_does_not_replace_a_task_check(project):
+    task = project / "docs/tasks.md"
+    task.write_text(task.read_text().split("Verification:")[0] + "Status: done\nEvidence: already tested\n")
+    assert "Verification" in cli(project, "spec", "check", expected=1)
 
 
 def test_old_report_cannot_be_rebound_by_noop_verifier(project):
