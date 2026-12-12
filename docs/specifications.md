@@ -70,3 +70,36 @@ unsupported output cannot establish a passing case. Dynamic, parameterized
 and custom test runners need dedicated adapters. Only use trusted project
 verifiers. Matching logged outcomes cannot detect a dishonest test runner
 or judge whether an assertion expresses the right behavior.
+
+## Produce current evidence
+
+```bash
+python3 tools/playbook.py verify --root ../my-project --spec --base origin/master
+python3 tools/playbook.py spec trace --root ../my-project
+python3 tools/playbook.py handoff --root ../my-project
+```
+
+Choose the project's actual base. Omit `--base` to skip the separate Git
+maintainability check. Plain `verify` retains its existing contract.
+`--spec` checks links first, runs the configured project verifier once and
+requires a new project report. Its exit code preserves a project failure,
+then fails incomplete evidence, then returns any maintainability result.
+A verified rule is not design approval, review acceptance or permission to ship.
+
+The local `.playbook-artifacts/spec_evidence.json` binds each rule to its
+selected case, check, source files, task file, spec document, test module,
+verifier, configuration and linked slice registry. It records Git HEAD when
+available and resolves an explicit base against the current history. It
+compares file hashes before and after the run using the Feature Workflow
+manifest format. A run that changes inputs must be repeated. Output logs
+are outside this input set. They are checked against the hashes in the
+bound project report. Run one verifier at a time in each checkout.
+
+`trace`, `status` and `handoff` recompute freshness. A changed input,
+different project result, missing base or moved HEAD makes evidence stale.
+An edited log is invalid. A skipped case, a missing run or a historical
+success without its fingerprint cannot turn into verified evidence.
+Changes to a shared task or spec file conservatively invalidate all rules
+that use that file. Include transitive project inputs explicitly under
+Files. Undeclared dependencies, external state, runtime environment and the
+meaning of assertions are outside this comparison.

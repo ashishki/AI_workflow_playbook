@@ -138,3 +138,109 @@ def test_verbose_pytest_requires_one_exact_case():
     assert case_outcome(CASE, argv, line.replace("order", "order_extra"), "") == "unknown"
     assert case_outcome(CASE, argv, line.replace("PASSED", "XFAIL"), "") == "skipped"
     assert case_outcome(CASE, argv, "1 passed", "") == "unknown"
+
+
+def test_verify_and_fresh_session_report_a_specific_criterion(project):
+    cli(project, "verify", "--spec", "--base", "HEAD")
+    row = trace(project, 0)
+    assert row["status"] == "verified" and row["observed"] == "passed"
+    assert row["base_commit"] == git(project, "rev-parse", "HEAD")
+    assert len(row["input_sha256"]) == 64
+    snapshot = json.loads(cli(project, "status", "--json"))
+    assert snapshot["specification"]["status"] == "verified"
+    assert "INV-1" in cli(project, "handoff")
+    (project / ".playbook-artifacts/unrelated.log").write_text("noise")
+    assert trace(project, 0)["status"] == "verified"
+    (project / "keys.py").write_text("def unique(xs): return sorted(set(xs))\n")
+    assert trace(project)["status"] == "stale"
+    assert "stale" in cli(project, "handoff")
+    cli(project, "verify", "--spec", expected=1)
+    assert trace(project)["status"] == "failed"
+
+
+@pytest.mark.parametrize("filename", ["test_keys.py", "docs/specs/keys.spec.md", "docs/tasks.md",
+                                      "tools/verify_project.py", ".playbook/project_verification.json"])
+def test_changed_input_invalidates_evidence_without_commit(project, filename):
+    cli(project, "verify", "--spec")
+    path = project / filename
+    path.write_text(path.read_text() + "\n")
+    row = trace(project)
+    assert row["status"] == "stale" and filename in row["changed_inputs"]
+
+
+def test_tampered_logs_and_replaced_result_cannot_pass(project):
+    cli(project, "verify", "--spec")
+    result = project / ".playbook-artifacts/project_verification.json"
+    payload = json.loads(result.read_text())
+    log = project / payload["checks"][0]["stderr_ref"]["path"]
+    original = log.read_bytes()
+    log.write_text("fabricated")
+    assert trace(project)["status"] == "invalid"
+    log.write_bytes(original)
+    result.write_text(result.read_text() + " ")
+    assert trace(project)["status"] == "stale"
+
+
+def test_skip_and_unselected_case_never_verify_a_rule(project):
+    tests = project / "test_keys.py"
+    tests.write_text(tests.read_text().replace("    def test_order(", "    @unittest.skip('later')\n    def test_order("))
+    cli(project, "verify", "--spec", expected=1)
+    assert trace(project)["status"] == "skipped"
+    config = project / ".playbook/project_verification.json"
+    data = json.loads(config.read_text())
+    data["checks"][0]["argv"].append("test_keys.Keys.test_order_extra")
+    config.write_text(json.dumps(data))
+    cli(project, "verify", "--spec", expected=1)
+    assert trace(project)["status"] == "unknown"
+
+
+def test_old_report_cannot_be_rebound_by_noop_verifier(project):
+    cli(project, "verify", "--spec")
+    (project / "tools/verify_project.py").write_text("raise SystemExit(0)\n")
+    cli(project, "verify", "--spec", expected=1)
+    assert trace(project)["status"] != "verified"
+
+
+def test_mutation_during_verification_is_never_certified(project):
+    old = (project / "keys.py").read_bytes()
+    path = project / "test_keys.py"
+    path.write_text("from pathlib import Path\nPath('keys.py').write_text('def unique(xs): return list(dict.fromkeys(xs))  # edit\\n')\n"
+                    + path.read_text())
+    cli(project, "verify", "--spec", expected=1)
+    assert trace(project)["status"] == "stale"
+    (project / "keys.py").write_bytes(old)
+    assert trace(project)["status"] == "stale"
+
+
+def test_move_of_base_and_deletion_of_test_block_current_proof(project):
+    git(project, "branch", "comparison")
+    cli(project, "verify", "--spec", "--base", "comparison")
+    git(project, "branch", "-D", "comparison")
+    assert trace(project)["status"] == "stale"
+    (project / "test_keys.py").unlink()
+    assert "test_keys.py" in cli(project, "spec", "trace", expected=1)
+
+
+def test_invalid_task_cannot_supply_a_spec_without_a_task_check(project):
+    path = project / "docs/tasks.md"
+    path.write_text(path.read_text().split("Verification:")[0])
+    assert "Verification" in cli(project, "spec", "check", expected=1)
+
+
+def test_interrupted_or_malformed_record_never_reuses_previous_success(project):
+    cli(project, "verify", "--spec")
+    path = project / ".playbook-artifacts/spec_evidence.json"
+    version = json.loads(path.read_text())["schema_version"]
+    path.write_text(json.dumps({"schema_version": version, "state": "pending"}))
+    assert trace(project)["status"] == "unknown"
+    path.write_text(json.dumps({"schema_version": version, "state": "recorded", "inputs": {"rules": []}}))
+    assert json.loads(cli(project, "status", "--json"))["specification"]["status"] == "invalid"
+
+
+def test_other_failure_does_not_relabel_a_passing_case_or_certify_the_suite(project):
+    tests = project / "test_keys.py"
+    tests.write_text(tests.read_text().replace("self.assertEqual(unique(''), [])", "self.fail('different case')"))
+    cli(project, "verify", "--spec", expected=1)
+    row = trace(project)
+    assert row["observed"] == "passed"
+    assert row["status"] != "verified"
