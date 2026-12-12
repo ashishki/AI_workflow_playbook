@@ -21,6 +21,11 @@ parser. It now supports:
 - [Maintainability checks](maintainability.md) for Git changes from a known
   base, integrated with slice reviews and available through `verify --base`.
   Optional Python checks compare imports, dependency usage and dead code.
+- [Specification tracing](specifications.md) for opted-in projects. Structured
+  criteria link rules to exact Python cases. The CLI records declared inputs
+  and reports stale or incomplete evidence in a new session. The
+  [invoice example](../examples/engineering/README.md) exercises the change
+  in behavior with temporary files and real local verification.
 - One [engineering CI job](../.github/workflows/playbook-checks.yml) with the
   project verifier, addon tests and offline conversation-index checks. OS
   matrices and desktop packaging are outside the delivery scope.

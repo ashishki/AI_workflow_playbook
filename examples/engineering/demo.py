@@ -61,8 +61,79 @@ def run(target: Path) -> dict:
     return summary
 
 
+def spec_cycle(target: Path) -> dict:
+    """Change an accepted behavior in the disposable invoice project."""
+    def cli(*args, expected=0):
+        proc = subprocess.run([sys.executable, str(SOURCE / 'tools/playbook.py'), *map(str, args),
+                               '--root', str(target)], capture_output=True, text=True)
+        if proc.returncode != expected:
+            raise RuntimeError(f"{args} returned {proc.returncode}: {proc.stdout}{proc.stderr}")
+        return proc.stdout
+
+    specs = target / 'docs/specs'
+    specs.mkdir()
+    spec = specs / 'invoice-retry.spec.md'
+    task = target / 'docs/tasks.md'
+    source = target / 'invoices.py'
+    tests = target / 'test_invoices.py'
+    artifacts = target / '.playbook-artifacts'
+    original = source.read_text()
+    rules = [
+        ('INV-01', 'Return each invoice key once', 'A, B, A gives A, B.', 'test_retry_is_one_invoice'),
+        ('INV-02', 'Accept empty batches', 'An empty batch gives an empty list.', 'test_empty_input'),
+    ]
+
+    def write_rules(status):
+        spec.write_text('# Invoice retries\n' + ''.join(
+            f'\n## {key}: {title}\n{example}\n' for key, title, example, _ in rules))
+        cases = ''.join(f'  - id: {key}\n    description: {title}.\n'
+                        f'    test: test_invoices.py::RetryTests::{method}\n    verify: project_verification\n'
+                        for key, title, _, method in rules)
+        task.write_text('### T01: Deduplicate retried invoice requests\n'
+                        f'Owner: codex\nType: test\nPhase: 1\nStatus: {status}\n'
+                        'Objective: Retain one request per key.\nAcceptance-Criteria:\n' + cases +
+                        'Files:\n  - invoices.py\nVerification: python -m unittest -v\n')
+
+    # A sorting implementation satisfies both original examples.
+    source.write_text('def unique_requests(values):\n    return sorted(set(values))\n')
+    write_rules('complete')
+    cli('spec', 'check')
+    cli('verify', '--spec')
+    (artifacts / 'two-cases.json').write_text(cli('spec', 'trace', '--json'))
+
+    rules.append(('INV-03', 'Preserve first-seen order', 'B, A, B gives B, A.', 'test_keep_first_seen_order'))
+    write_rules('in_progress')
+    with tests.open('a') as output:
+        output.write('    def test_keep_first_seen_order(self):\n'
+                     '        self.assertEqual(unique_requests(["B", "A", "B"]), ["B", "A"])\n')
+    changed = json.loads(cli('status', '--json'))['specification']['criteria']['INV-03']
+    if changed != 'stale':
+        raise RuntimeError('The earlier run cannot attest to the new rule')
+    cli('verify', '--spec', expected=1)
+    red = cli('spec', 'trace', '--json', expected=1)
+    (artifacts / 'order-failure.json').write_text(red)
+    outcomes = {r['id']: r['observed'] for r in json.loads(red)['criteria']}
+    if outcomes != {'INV-01': 'passed', 'INV-02': 'passed', 'INV-03': 'failed'}:
+        raise RuntimeError(f'Unexpected failure: {outcomes}')
+
+    source.write_text(original)
+    write_rules('complete')
+    cli('verify', '--spec')
+    (artifacts / 'order-fixed.json').write_text(cli('spec', 'trace', '--json'))
+    final = json.loads(cli('status', '--json'))['specification']['criteria']
+    if final != {key: 'verified' for key, *_ in rules}:
+        raise RuntimeError(f'Incomplete fresh-session evidence: {final}')
+    cli('handoff', '--output', target / 'SPEC_HANDOFF.md')
+    return {'two_case_exit': 0, 'changed_state': changed, 'order_failure': outcomes['INV-03'], 'final': final}
+
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--output', required=True, type=Path, help='New directory; existing paths are refused.')
+    parser.add_argument('--spec', action='store_true', help='Change the ordering rule and verify individual cases.')
     args = parser.parse_args()
-    print(json.dumps(run(args.output.expanduser().resolve()), indent=2))
+    target = args.output.expanduser().resolve()
+    summary = run(target)
+    if args.spec:
+        summary['spec'] = spec_cycle(target)
+    print(json.dumps(summary, indent=2))

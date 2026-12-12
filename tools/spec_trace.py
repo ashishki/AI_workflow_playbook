@@ -174,9 +174,11 @@ def check(root):
 def case_outcome(selector, argv, stdout, stderr):
     """Match one exact node. An aggregate suite exit never supplies a case verdict."""
     parts = selector.split("::")
-    if argv[1:3] == ["-m", "unittest"]:
-        dotted = ".".join([parts[0][:-3].replace("/", "."), *parts[1:]])
-        pattern = rf"{re.escape(parts[-1])} \({re.escape(dotted)}\) \.\.\. (.+)"
+    if argv[1:3] == ["-m", "unittest"] and len(parts) == 3:
+        # Python 3.10 prints the class in parentheses. Newer versions repeat the method too.
+        owner = re.escape(parts[0][:-3].replace("/", ".") + "." + parts[1])
+        method = re.escape(parts[2])
+        pattern = rf"{method} \({owner}(?:\.{method})?\) \.\.\. (.+)"
         # A different discovery root can give two files the same dotted name.
         if not all(part.isidentifier() for part in parts[0][:-3].split("/")):
             return "unknown"

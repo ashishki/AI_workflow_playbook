@@ -62,7 +62,8 @@ return 2. Neither command executes the contents of a spec or runs the verifier.
 Use a project-root check with verbose output, such as
 `["{python}", "-m", "unittest", "-v"]` or
 `["{python}", "-m", "pytest", "-v", "--color=no"]`.
-The first adapter matches a fully qualified unittest method on stderr.
+The first adapter matches a single-line unittest result on stderr. It
+matches the module, class and method in both Python 3.10 and newer output.
 The second matches a Python function or class method node ID on stdout.
 Use a repository-relative `file.py::test_function` or
 `file.py::Class::test_method`. Multiple matches, aggregate summaries and

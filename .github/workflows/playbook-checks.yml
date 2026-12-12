@@ -4,8 +4,8 @@ on:
   workflow_dispatch:
   push:
     branches: ["master", "main"]
+  # A dependent PR should run the same checks against its actual target.
   pull_request:
-    branches: ["master", "main"]
 
 permissions:
   contents: read
@@ -78,6 +78,19 @@ jobs:
         run: |
           python -m compileall -q engineering/conversation-index
           python -m unittest discover -s engineering/conversation-index -p "test_*.py" -v
+
+      - name: Verify changed invoice specification across sessions
+        run: |
+          project="$RUNNER_TEMP/playbook-invoice"
+          python examples/engineering/demo.py --spec --output "$project"
+          {
+            echo "### Invoice specification example"
+            echo "The original examples allowed sorting. The new ordering test caught it."
+            echo
+            echo '```text'
+            python tools/playbook.py spec trace --root "$project"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Canonical playbook verification
         run: python tools/verify_playbook.py --root .
